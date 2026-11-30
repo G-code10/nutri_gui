@@ -296,3 +296,23 @@ Agent minimal (create_agent, ChatOpenAI branché sur qwen3:8b dans Ollama, un ou
 - Phrase pour l'oral : « Les arguments écrits par le modèle sont des données non fiables. Je les vérifie avant toute requête, je renvoie une erreur lisible au lieu de lever une exception, et le nom et le code passent en paramètres pour empêcher l'injection SQL. »
 - Phrase pour l'oral : « "search_product" cherche par correspondance exacte (code ou nom), "rag_search_products" par similarité de sens. Le premier sert quand l'utilisateur connaît le produit, le second quand il le décrit. »
 - Phrase pour l'oral (f-string ou paramètre) : « "nom" et "limite" viennent tous les deux du modèle, donc aucun n'est fiable. "limite" peut aller dans la requête après vérification, parce que sa forme se contrôle complètement (un entier de 1 à 5). "nom" est un texte libre impossible à contrôler, il passe toujours en paramètre. Ce n'est pas l'origine qui décide, c'est la forme. »
+
+### TP 23 : pas d'ORM pour l'API (30/11)
+
+- Décision : pas d'ORM. La fiche produit ("GET /produits/{code}") est lue dans PostgreSQL avec une requête paramétrée psycopg. Le score, les substituts et l'assistant lisent le Parquet, comme le ML (TP 14 à 16) et "search_product".
+- Raison : un ORM ne lit que la base, donc il ne servirait qu'à une route sur quatre. Il ajouterait une dépendance et un schéma à maintenir à deux endroits ("create_db.sql" et les classes). Le SQL écrit à la main reste le bon outil ailleurs : DuckDB sur le Parquet ("export_features.py"), même SQL sur les deux moteurs ("run_queries.py"), chargement en masse par COPY.
+- Cohérence base et Parquet : les deux viennent du même fichier nettoyé, et l'étape "parquet" rejoue les mêmes contrôles SQL sur les deux. Limites : les contrôles sont globaux (pas ligne par ligne), et il faut relancer "all" pour que tout vienne du même passage.
+- Phrase pour l'oral : « PostgreSQL sert à consulter les produits, le Parquet sert à l'analyse et au ML. Je n'ai pas pris d'ORM : une seule route lit la base, et une requête paramétrée suffit. »
+- Phrase pour l'oral : « J'écris le SQL à la main parce qu'il tourne sur DuckDB et sur PostgreSQL, ce qu'un ORM ne permet pas. Pour la sécurité, une requête paramétrée suffit : les valeurs venant de l'utilisateur passent toujours en paramètre. »
+
+### TP 23 : lecture d'un produit dans PostgreSQL (30/11)
+
+- "get_product" (brouillon "tp23-fastapi.ipynb", cellule 3) : connexion avec "load_db.connect", jointure entre "products" et "nutrients", code passé en paramètre, ligne rendue en dictionnaire ("dict_row").
+- Phrase pour l'oral (LEFT JOIN) : « Avec un JOIN simple, un produit sans ligne de nutriments disparaîtrait sans erreur, et l'API répondrait "introuvable" pour un produit qui existe. Le LEFT JOIN le garde, avec des nutriments vides, et la fiche le signale comme incomplet. »
+
+### TP 23 : routeurs FastAPI (30/11)
+
+- Un routeur ("APIRouter") regroupe les routes d'un même thème, avec un préfixe commun ("prefix") et une section dans Swagger ("tags"). Il est ajouté à l'application par "app.include_router".
+- Découpage prévu pour "src/api/" : "main.py" (création de "app", route "/health", ajout des routeurs), "products.py" ("/produits/{code}", "/score", "/substituts"), "assistant.py" ("POST /assistant").
+- Pas de routeur dans le brouillon : "include_router" copie les routes au moment de l'appel, donc une route ajoutée ensuite n'arrive pas dans l'application. Dans un notebook relancé dans le désordre, c'est une source de bugs.
+- Phrase pour l'oral : « J'ai regroupé les routes par thème avec des routeurs : un pour les produits, un pour l'assistant. Chaque fichier a un seul sujet, et la doc Swagger reprend ce découpage. »
