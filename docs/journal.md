@@ -316,3 +316,72 @@ Agent minimal (create_agent, ChatOpenAI branché sur qwen3:8b dans Ollama, un ou
 - Découpage prévu pour "src/api/" : "main.py" (création de "app", route "/health", ajout des routeurs), "products.py" ("/produits/{code}", "/score", "/substituts"), "assistant.py" ("POST /assistant").
 - Pas de routeur dans le brouillon : "include_router" copie les routes au moment de l'appel, donc une route ajoutée ensuite n'arrive pas dans l'application. Dans un notebook relancé dans le désordre, c'est une source de bugs.
 - Phrase pour l'oral : « J'ai regroupé les routes par thème avec des routeurs : un pour les produits, un pour l'assistant. Chaque fichier a un seul sujet, et la doc Swagger reprend ce découpage. »
+
+### TP 23 : fonctions métier, outils et routes (01/12)
+
+- Chaque fonction métier est écrite une fois dans "src/" (lecture d'un produit, prédiction du Nutri-Score, substitution, classifieur d'images). L'assistant l'utilise comme outil, l'API l'expose comme route. "POST /assistant" est la seule route qui passe par le LLM.
+- Les outils de l'assistant appellent les fonctions Python directement, pas l'API par HTTP (même programme, pas de détour par le réseau).
+- Le modèle de ML ne sert que pour un produit sans note connue. Pour la route "/produits/{code}/score" (produit connu), options à trancher à la cellule 9 : note de la base expliquée, ou prédiction exposée à part ("POST /score" avec les valeurs d'une étiquette).
+- À prévoir : le TP 24 demande une recherche par nom et l'appli ne parle qu'à l'API, or aucune des quatre routes du TP 23 ne cherche par nom.
+- Phrase pour l'oral : « Chaque fonction métier est écrite une fois dans "src/". L'assistant l'utilise comme un outil, l'API l'expose comme une route. L'appli appelle les routes directes pour ce qui est prévisible, et l'assistant pour les questions libres. »
+
+### TP 23 : route du score sans prédiction (01/12)
+
+- Décision : "GET /produits/{code}/score" renvoie la note et le score connus en base ("nutriscore_grade", "nutriscore_score") avec une explication, sans ML. Le produit est connu, prédire sa note n'aurait pas d'intérêt. La prédiction du modèle, pour un produit inconnu, partira peut-être sur une autre route.
+
+### TP 23 : versionnage de l'API (01/12)
+
+- Les routes de "src/api/" seront préfixées par "/v1", écrit une seule fois dans "main.py" ("app.include_router(router, prefix="/v1")"). Les décorateurs des routes ne contiennent pas "v1". L'adresse vient des préfixes, pas des dossiers.
+- Pas de dossier "v1/" tant qu'il n'existe pas de v2. Une v2 ne sera publiée que pour un changement qui casse les clients (champ renommé ou supprimé, type changé). Ajouter un champ ou une route n'en demande pas.
+- "/health" reste hors versionnage : elle dit si le serveur répond, pas quelle version du contrat il sert.
+- Phrase pour l'oral : « Les routes sont préfixées par "/v1". Si je dois un jour renommer ou supprimer un champ, je publie une "/v2" à côté, et les clients existants continuent de fonctionner. Ajouter un champ ne casse rien, donc ne demande pas de nouvelle version. »
+
+### TP 23 : explication du score, suite (01/12)
+
+- Le placeholder reste pour l'instant. À faire : retrouver la méthode de calcul officielle du Nutri-Score (points par nutriment), pour que l'explication s'appuie sur elle plutôt que sur des seuils choisis à la main. Piste écartée pour le moment : les seuils des feux tricolores britanniques (Food Standards Agency), simples mais différents du calcul du Nutri-Score.
+- Pour la vraie version : ajouter "p.nutriscore_score" à "PRODUCT_QUERY" et réutiliser "get_product", avec la même gestion du 404 et du 503 que "GET /produits/{code}", plutôt qu'une deuxième requête.
+
+### TP 23 : codes-barres hors norme découverts par l'API (01/12)
+
+- Constat fait en écrivant la contrainte sur le code de "GET /produits/{code}" : le motif de la norme GS1 ("^\d{8,14}$", codes de 8 à 14 chiffres) rendait 3 497 produits de la base inaccessibles (réponse 422). Ils ont un code de 6 chiffres (2 produits) ou de 15 à 32 chiffres (3 495 produits) : EAN-13 suivis de chiffres en trop, codes internes de magasins ou de grossistes. Tous les codes ne contiennent que des chiffres.
+- Cause : aucune règle du nettoyage ne contrôle le format du code-barres. Seuls sont vérifiés le code vide, les espaces autour et l'unicité (nettoyage, pandera, contrainte "ck_products_code"). C'est un oubli du bloc 2.
+- En attendant la décision (écarter ces lignes au nettoyage ou les garder en le justifiant), le brouillon de l'API accepte de 1 à 32 chiffres ("^\d{1,32}$") pour que tout le catalogue reste accessible. Tâche ajoutée en urgent dans "docs/todo.md".
+- Phrase pour l'oral : « C'est en écrivant la validation du code dans l'API que j'ai vu que mon nettoyage ne contrôlait pas le format des codes-barres. J'ai mesuré l'écart, 0,7 % du catalogue, puis j'ai dû décider de les écarter ou de les garder en le justifiant. Une couche en aval peut révéler une faille de la couche en amont. »
+
+### TP 23 : schéma de réponse d'une route (01/12)
+
+- "response_model" vérifie la sortie, pas l'entrée. Si la fonction renvoie autre chose que ce qu'il annonce, FastAPI répond 500 : la faute est au serveur, le client ne reçoit pas de données fausses.
+- Pour une liste, on écrit "response_model=list[Substitute]" : FastAPI vérifie que c'est une liste, puis contrôle chaque élément.
+- Il retire aussi les champs non déclarés (par exemple une distance de calcul interne) et publie le schéma dans "/openapi.json" et Swagger.
+- Phrase pour l'oral : « Le schéma de réponse est un contrat. Il est publié dans la documentation pour que l'application cliente sache quoi attendre, et il est vérifié à chaque appel. Si mon code ne le respecte pas, l'API renvoie une erreur 500 plutôt que d'envoyer des données que le client ne saurait pas lire. »
+
+### TP 23 : GET pour la fiche, POST pour l'assistant (01/12)
+
+- GET ne doit rien changer côté serveur et doit pouvoir être rejoué à l'identique. Le navigateur ou un serveur intermédiaire peut le rejouer ou le mettre en cache sans prévenir.
+- Lire une fiche par son code-barres respecte ces conditions : identifiant court, ressource existante, même réponse à chaque fois. C'est un GET.
+- Poser une question à l'assistant ne les respecte pas : la conversation est ajoutée à la mémoire du fil ("thread_id"), le LLM est appelé (temps, coût) et sa réponse varie. La question est aussi du texte libre, parfois long ou personnel, qui n'a pas sa place dans l'adresse (longueur limitée, journaux des serveurs, historique du navigateur). C'est un POST, avec la question dans le corps de la requête.
+- FastAPI vérifie le corps avec le schéma "AssistantQuestion" avant d'appeler la fonction : un corps incomplet donne un 422, même si l'assistant est en panne (503).
+- Phrase pour l'oral : « J'utilise GET pour lire une fiche, parce que la lecture ne change rien et se répète à l'identique. J'utilise POST pour l'assistant, parce que chaque question modifie la mémoire de la conversation et que le texte libre n'a pas sa place dans l'adresse. »
+
+### TP 23 : route directe ou assistant (01/12)
+
+- Une fiche scannée peut être obtenue par "GET /produits/{code}" ou par "POST /assistant" (qui aura un outil de lecture des fiches). La route directe est le bon choix.
+- Elle est plus rapide (une requête SQL sur la clé primaire, contre plusieurs secondes de LLM), exacte (valeurs de la base vérifiées par "response_model", alors qu'un LLM peut arrondir ou inventer un chiffre), structurée (champs séparés que l'application place où elle veut) et indépendante du LLM (Ollama arrêté donne un 503 sur l'assistant, pas sur la fiche).
+- L'assistant sert aux demandes floues ou combinées : « pourquoi », « propose-moi mieux », « combien par semaine ».
+- Phrase pour l'oral : « Une demande précise passe par une route directe, rapide et exacte. L'assistant sert aux questions libres. Il utilise les mêmes fonctions, mais il est plus lent et peut reformuler. »
+
+### TP 23 : tests de l'API (01/12)
+
+- Brouillon dans la cellule 13 du notebook : une fonction "test_..." par cas, au format pytest, avec un cas nominal et au moins un cas d'erreur par route. Les 11 tests passent sur la vraie base.
+- On vérifie le contenu, pas seulement le code HTTP : un 200 peut renvoyer le mauvais produit.
+- Un test qui modifie un état (le drapeau de l'assistant) le remet en place dans un bloc "finally", sinon un échec ferait échouer les tests suivants pour une mauvaise raison. Dans pytest, "monkeypatch" s'en chargera.
+- Reste à faire dans pytest : le 503 de la fiche (remplacer "get_product" par une fonction qui lève "psycopg.OperationalError"), et des tests qui ne dépendent pas de Docker pour la CI.
+- Phrase pour l'oral : « Un 200 prouve que la route répond, pas qu'elle répond juste. Mes tests vérifient aussi le contenu, et chaque test remet en état ce qu'il a modifié pour rester indépendant des autres. »
+
+### TP 23 : latence des routes (01/12)
+
+- Mesure dans la cellule 14 : 50 appels par route avec TestClient (sans réseau), médiane et P95 (95e centile, la durée sous laquelle tombent 95 % des appels).
+- Fiche produit : environ 31 ms de médiane, contre environ 3 ms pour les routes placeholders. La recherche par code dans PostgreSQL prend environ 1,3 ms sur une connexion déjà ouverte, contre environ 24 ms quand "get_product" ouvre une nouvelle connexion à chaque appel. L'ouverture de la connexion coûte donc presque tout.
+- DuckDB sur le Parquet nettoyé : environ 22 ms, parce qu'il parcourt le fichier faute d'index. PostgreSQL trouve la ligne par l'index de la clé primaire. Cela confirme le choix de PostgreSQL pour lire une fiche.
+- Piste pour "src/api/" : garder les connexions ouvertes avec un pool (psycopg_pool), à justifier comme nouvelle dépendance. La latence de l'assistant n'est pas encore mesurable (placeholder), ce sera la route lente en production.
+- Phrase pour l'oral : « J'ai mesuré qu'une lecture par code prend environ 1 ms dans PostgreSQL, mais que l'ouverture de la connexion en coûte plus de 20. C'est la connexion qu'il faut optimiser, pas la requête. »

@@ -2,6 +2,13 @@
 
 Tâches en cours, reprises des parties "À reprendre" du journal le 26/11/2026 et vérifiées une par une. Le journal garde les décisions et leurs raisons, ce fichier garde ce qui reste à faire. La date entre parenthèses renvoie à l'entrée du journal d'origine.
 
+## Urgent
+
+- [ ] Nettoyage (bloc 2) : aucune règle ne contrôle le format du code-barres. 3 497 produits de la base (environ 0,7 %) ont un code hors norme GS1 (2 de 6 chiffres, 3 495 de 15 à 32 chiffres) : EAN-13 suivis de chiffres en trop, codes internes de magasins ou de grossistes. Tous les codes ne contiennent que des chiffres. (01/12)
+    - Décider : écarter ces lignes (code de 8 à 14 chiffres exigé) ou les garder en le justifiant.
+    - Si on les écarte : nouvelle règle dans "src/cleaning.py" avec son compte rendu, contrôle dans "src/schema.py" et contrainte "ck_products_code" dans "sql/create_db.sql", tests, puis relancer le pipeline ("all").
+    - Conséquences en aval à vérifier : nouvel export (SHA-256 et split différents), modèle à réentraîner, fiches du RAG, motif du code dans l'API ("^\d{1,32}$" dans "tp23-fastapi.ipynb", à remettre à "^\d{8,14}$").
+
 ## Notebook TP 21 (assistant)
 
 - [x] 3.9 : fonctions "rag_search_docs" et "rag_search_products" (avec le filtre sur la note), au format id, score, texte, métadonnées. (26/11)
