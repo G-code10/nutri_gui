@@ -1,64 +1,34 @@
-# Guide de Contribution 
+# Guide de contribution
 
-## Équipe : 
-* Christian
-* Guillaume
-* Jérémy
+Projet mené au début en groupe, christian-jeremy-guillaume puis seul par Guillaume, dans le cadre de la formation Développeur IA.
 
----
+## 1. Branches
 
-## 1. Stratégie de Branchement
+- "main" contient le code stable : les tests passent.
+- Chaque sujet a sa propre branche, créée à partir de "main" :
+  - "feat/..." pour une nouvelle fonctionnalité, par exemple "feat/api".
+  - "refactor/..." pour un rangement ou une simplification sans changement de fonctionnalité, par exemple "refactor/storage".
+  - "tp/..." pour le travail d'un TP, par exemple "tp/21-langchain".
+- Une branche terminée est fusionnée dans "main". Les autres branches en cours récupèrent ensuite "main".
 
-Nous utilisons une structure de branches claire pour séparer le code en production, le code en cours d'intégration et le travail en cours :
+## 2. Commits
 
-*   **`main`** : Contient uniquement le code stable. Aucune modification directe (commit) n'est autorisée. Les mises à jour se font exclusivement par Pull Request.
-*   **`dev`** : Branche principale de développement et d'intégration. C'est ici que toutes les nouvelles fonctionnalités sont fusionnées et testées ensemble avant d'être envoyées sur `main`.
-*   **`feat/...`** : Branches de fonctionnalité. Chaque nouvelle tâche ou fonctionnalité doit avoir sa propre branche, créée à partir de `dev`. 
-    *   Exemple : `feat/extraction-donnees`, `feat/nettoyage-src`.
-*   **`fix/...`** : Branches de correction de bugs, également créées à partir de `dev`.
+- Un commit par étape terminée, seulement quand les tests passent.
+- Un commit ne mélange pas deux sujets.
+- Message court en français, qui dit ce que fait le changement, par exemple "Déplace la connexion PostgreSQL dans storage/db_connection".
 
----
+## 3. Avant chaque commit
 
-## 2. Conventions des Commits
+- Lancer "python -m pytest tests", avec la base de test démarrée.
+- Après un déplacement ou un renommage, chercher l'ancien nom dans tout le dépôt : il ne doit plus apparaître.
+- Mettre à jour la documentation qui cite les fichiers modifiés.
 
-Le format d'un message de commit doit être : `<type>: <description courte et explicite>`
+## 4. Ce qui est versionné
 
-**Types autorisés :**
-*   `feat` : Ajout d'une nouvelle fonctionnalité (ex. nouveaux scripts dans `src/`).
-*   `fix` : Correction d'un bug ou d'une erreur.
-*   `docs` : Modification de la documentation (`README.md`, `CONTRIBUTING.md`).
+- Versionnés : le code ("src/", "nutriscope/", "scripts/", "sql/"), les tests, la documentation de "docs/", y compris les rapports générés dans "docs/data/".
+- Non versionnés : les données ("data/"), les environnements virtuels, "db.env" qui contient le mot de passe de la base, et les caches.
+- Les notebooks de "notebooks/" sont des brouillons. Ils sont versionnés pendant la formation et seront retirés du dépôt final.
 
-Un commit en fin de journée est nécessaire, que la feature soit fini ou non.
+## 5. Suivi
 
----
-
-## 3. Règles des Pull Requests
-
-En début de journée un fetch/pull est nécessaire pour se mettre à jour sur ce qui a été fait.
-
-Toute modification du code doit passer par une Pull Request (PR) pour être intégrée à `dev`.
-
-*   **Taille de la PR :** Les PR doivent rester **petites, concises et ciblées** sur une seule fonctionnalité. Cela facilite la relecture et évite les conflits massifs.
-*   **Processus de relecture (Code Review) :**
-    *   Chaque PR doit obligatoirement être relue et approuvée par **Guillaume**.
-    *   Le relecteur s'assure de la clarté du code, de l'absence de données brutes dans le commit, et du respect des conventions.
-    *   Le code ne peut être fusionné (merge) qu'après approbation (Approve) de la PR.
-
----
-
-## 4. Gestion des Données et `.gitignore`
-
-Notre dépôt Git est conçu pour héberger du **code source**, pas des données ou des environnements. Un fichier `.gitignore` strict est en place pour éviter de surcharger l'historique Git.
-
-**Sont strictement interdits dans le dépôt (inclus dans le `.gitignore`) :**
-*   ❌ Les données (brutes, nettoyées, bases de données). **Les données restent hors du dépôt.**
-*   ❌ Les environnements virtuels (`venv`, `.env`, `__pycache__`).
-*   ❌ Les notebooks de brouillon et fichiers temporaires.
-
-**Ce qui doit être versionné :**
-*   ✅ **Seuls les scripts** qui produisent, téléchargent ou traitent les données sont versionnés (rangés dans le dossier `src/`).
-
-## 5. Rituel d'équipe
-
-Discution de ce qui doit être fait autour d'un café OU par le biais de notre canal privé Teams si nécessaire. Récupération du contenu commit la veille.
-Lors de la création d'une feature, un Excalidraw est à disposition pour marquer nos idée sur un sujet précis.
+- Les décisions, problèmes rencontrés et avancées sont notés dans "docs/journal.md".

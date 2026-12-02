@@ -4,7 +4,7 @@
 
 load      source --> brut daté + manifeste (SHA-256 de la source) --> src/extract.py
 clean     brut --> nettoyé daté + rapport de nettoyage (règles métiers) --> src/clean_pipeline.py
-load_db   nettoyé --> base Postgres et contrôles sur la base --> src/clean_pipeline.py et src/storage/run_queries.py
+load_db   nettoyé --> base Postgres et contrôles sur la base --> src/storage/load_db.py et src/storage/run_queries.py
 parquet   nettoyé --> Parquet partitionné daté et contrôles comparés à la base --> src/storage/convert_parquet.py et src/storage/run_queries.py
 export    Parquet --> export features daté, avec son split train / test figé et schéma --> src/storage/export_features.py
 
@@ -31,8 +31,8 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-from src import clean_pipeline, config, extract, load_db
-from src.storage import convert_parquet, export_features, run_queries
+from src import clean_pipeline, config, extract
+from src.storage import convert_parquet, db_connection, export_features, load_db, run_queries
 from src.utils import (
     DATE_FORMAT,
     append_duration,
@@ -154,7 +154,7 @@ def resolve_source(ctx: RunContext) -> Path:
         return Path(ctx.source)
     if ctx.scope == SAMPLE:
         return config.SAMPLE_RAW_PATH
-    load_dotenv(load_db.ENV_PATH)   # n'écrase pas ce qui est déjà défini dans le terminal
+    load_dotenv(db_connection.ENV_PATH)   # n'écrase pas ce qui est déjà défini dans le terminal
     value = os.environ.get(config.SOURCE_ENV)
     if not value:
         return config.FOOD_PARQUET
@@ -191,7 +191,7 @@ def clean_step(ctx: RunContext) -> StepResult:
 def load_db_step(ctx: RunContext) -> StepResult:
     """nettoyé le plus récent -> base rechargée entièrement puis les cinq contrôles sur la base seule"""
     clean_path = require_input(ctx.clean_dir, config.CLEAN_PREFIX, ".parquet", ctx.day, _hint(CLEAN, ctx))
-    summary = clean_pipeline.load_database(clean_path, ctx.conf, ctx.durations_path)
+    summary = load_db.rebuild_database(clean_path, ctx.conf, ctx.durations_path)
     controls = run_queries.check_database(ctx.conf)
     print("      Contrôles sur la base (sql/controles.sql) :")
     for label, passed in controls["checks"]:

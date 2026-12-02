@@ -1,43 +1,20 @@
-"""Chargement de la base PostgreSQL (étape `charger_base`) : ne reçoit que la sortie de cleaning.clean().
+"""Chargement de la base Postgre : ne reçoit que la sortie de cleaning.py.
 
-Les tables doivent déjà exister : le schéma est créé à part par create_db.create_schema().
-Le remplissage se fait dans UNE seule transaction : si une étape échoue, rien n'est écrit.
-Pour un rechargement complet, recréer le schéma avant (sinon les codes existants sont refusés).
-
-La connexion part de la configuration CONF ci-dessous, complétée par le fichier db.env (à la racine du
-dépôt, ignoré par Git) : POSTGRES_DB (nom de la base) et POSTGRES_PASSWORD (mot de passe) sont obligatoires
-en pratique ; POSTGRES_USER, POSTGRES_HOST et POSTGRES_PORT remplacent les valeurs de CONF si on les décommente.
-Modèle : db.env.example. Une variable d'environnement déjà définie l'emporte sur le fichier.
+Les tables doivent déjà exister
+Le remplissage se fait en seule transaction : si une étape échoue, rien n'est écrit.
+Pour un rechargement complet, recréer le schéma avant.
 """
 
-import os
+import time
+from pathlib import Path
 
 import pandas as pd
 import psycopg
-from dotenv import load_dotenv
 
 from src import config, schema
+from src.storage import create_db, db_connection
 from src.config import UNKNOWN_AISLE
-from src.utils import aisle_code
-
-ENV_PATH = config.ROOT / "db.env"
-
-CONF = {
-    "database": "nutriscope",
-    "user": "postgres",
-    "host": "localhost",
-    "port": 5432,
-    "debug": False,
-}
-
-# Variables de db.env et clé de connexion qu'elles remplacent (POSTGRES_PASSWORD ajoute une clé absente de CONF)
-ENV_VARIABLES = {
-    "POSTGRES_DB": "database",
-    "POSTGRES_USER": "user",
-    "POSTGRES_HOST": "host",
-    "POSTGRES_PORT": "port",
-    "POSTGRES_PASSWORD": "password",
-}
+from src.utils import aisle_code, append_duration, display_path
 
 TABLES = ["aisles", "brands", "categories", "products", "nutrients", "product_categories"]
 
@@ -69,41 +46,14 @@ CONTROLS = {
 }
 
 
-def settings() -> dict:
-    """CONF complétée par db.env : chaque variable POSTGRES_* présente remplace (ou ajoute) sa clé de CONF."""
-    load_dotenv(ENV_PATH)   # sans effet si le fichier n'existe pas ; ne remplace pas une variable déjà définie
-    conf = dict(CONF)
-    for variable, key in ENV_VARIABLES.items():
-        value = os.environ.get(variable)
-        if value:   # variable absente ou vide : on garde la valeur de CONF
-            conf[key] = int(value) if key == "port" else value
-    return conf
-
-
-def connection_params(conf: dict | None = None) -> dict:
-    """Paramètres de psycopg.connect tirés de la configuration (settings() par défaut).
-
-    Sert à connect() et au benchmark, qui les transmet à ses sous-processus de mesure.
-    """
-    params = dict(settings() if conf is None else conf)
-    params.pop("debug", None)                       # réglage de l'application, inconnu de psycopg
-    params["dbname"] = params.pop("database")       # psycopg nomme cette clé « dbname »
-    return params
-
-
-def connect(conf: dict | None = None) -> psycopg.Connection:
-    """Ouvre la connexion (settings() par défaut). autocommit : la transaction est gérée par load()."""
-    return psycopg.connect(**connection_params(conf), autocommit=True)
-
-
 def aisle_label(tag: str) -> str:
-    """Libellé lisible d'un rayon : « en:fruits-and-vegetables » devient « Fruits and vegetables »."""
+    """formatage de libellé d'un rayon : "en:fruits-and-vegetables" devient "Fruits and vegetables"."""
     text = tag.split(":", 1)[-1].replace("-", " ").strip()
     return text[:1].upper() + text[1:]
 
 
 def check_input(df: pd.DataFrame) -> None:
-    """Refuse un DataFrame dont `code` n'est pas unique (ValueError), puis le valide avec le schéma pandera."""
+    """Lève une ValueError si "code" n'est pas unique, puis valide le DataFrame avec le schéma pandera."""
     duplicated = df.loc[df["code"].duplicated(), "code"]
     if not duplicated.empty:
         raise ValueError(
@@ -114,12 +64,12 @@ def check_input(df: pd.DataFrame) -> None:
 
 
 def _rows(frame: pd.DataFrame):
-    """Lignes du DataFrame en tuples Python, les valeurs manquantes devenant None (NULL en base)."""
+    """Lignes du DataFrame en tuples Python, les valeurs manquantes devenant None, donc NULL en base."""
     return frame.astype(object).where(frame.notna(), None).itertuples(index=False, name=None)
 
 
 def _copy(conn: psycopg.Connection, table: str, columns: list[str], rows) -> None:
-    """Insère des lignes avec COPY, bien plus rapide qu'un INSERT par ligne."""
+    """Insère des lignes avec COPY plus rapide qu'un INSERT par ligne."""
     with conn.cursor() as cursor, cursor.copy(f"COPY {table} ({', '.join(columns)}) FROM STDIN") as copy:
         for row in rows:
             copy.write_row(row)
@@ -132,12 +82,12 @@ def _insert_and_get_ids(conn: psycopg.Connection, table: str, key: str, id_colum
 
 
 def count_rows(conn: psycopg.Connection) -> dict[str, int]:
-    """Nombre de lignes de chaque table."""
+    """Nombres de lignes de chaque table."""
     return {table: conn.execute(f"SELECT count(*) FROM {table}").fetchone()[0] for table in TABLES}
 
 
 def controls(conn: psycopg.Connection) -> dict[str, list[tuple]]:
-    """Rejoue les requêtes de contrôle : {nom du contrôle: lignes résultat}."""
+    """Rejoues les requêtes de contrôle : {nom du contrôle: lignes résultat}."""
     results = {"volumétrie par table": list(count_rows(conn).items())}
     for name, query in CONTROLS.items():
         results[name] = conn.execute(query).fetchall()
@@ -145,27 +95,27 @@ def controls(conn: psycopg.Connection) -> dict[str, list[tuple]]:
 
 
 def load(df: pd.DataFrame, conn: psycopg.Connection) -> dict[str, int]:
-    """Charge le DataFrame nettoyé dans les tables existantes. Renvoie le nombre de lignes par table."""
+    """Charge le df nettoyé dans les tables existantes, renvoie le nombre de lignes par table."""
     check_input(df)
 
     aisle = aisle_code(df["food_groups_tag_1"])
     tags = df["categories_tags"].explode().dropna()
 
     with conn.transaction():
-        # 1) Tables de référence ('unknown' existe déjà dans aisles)
+        # tables de références
         aisle_rows = [(tag, aisle_label(tag)) for tag in aisle.unique() if tag != UNKNOWN_AISLE]
         _copy(conn, "aisles", ["aisle_code", "label"], aisle_rows)
         brand_ids = _insert_and_get_ids(conn, "brands", "name", "brand_id", df["brands"].dropna().unique())
         category_ids = _insert_and_get_ids(conn, "categories", "tag", "category_id", tags.unique())
 
-        # 2) Produits
+        # produits
         products = df.reindex(columns=PRODUCT_COLUMNS)   # une colonne descriptive absente devient NULL
         products["brand_id"] = df["brands"].map(brand_ids)
         products["aisle_code"] = aisle
         products[INTEGER_COLUMNS] = products[INTEGER_COLUMNS].astype("Int64")
         _copy(conn, "products", PRODUCT_COLUMNS, _rows(products))
 
-        # 3) Nutriments et liens produit - catégorie
+        # nutriment et lien produit/catégorie
         _copy(conn, "nutrients", NUTRIENT_COLUMNS, _rows(df[NUTRIENT_COLUMNS]))
         links = df[["code", "categories_tags"]].explode("categories_tags").dropna(subset=["categories_tags"])
         links["position"] = links.groupby("code").cumcount() + 1   # rang du tag dans la liste d'origine
@@ -175,3 +125,36 @@ def load(df: pd.DataFrame, conn: psycopg.Connection) -> dict[str, int]:
               _rows(links[["code", "category_id", "position"]]))
 
     return count_rows(conn)
+
+
+def rebuild_database(clean_path: Path, conf: dict | None = None, durations_path: Path | None = None) -> dict:
+    """Reconstruit la base : la crée si elle manque, recrée les tables, charge le nettoyé et lance les contrôles.
+
+    Lit le nettoyé sur le disque pour que la base parte du même fichier que le parquet,
+    Renvoie les lignes par table et les résultats des contrôles.
+    """
+    source_label = display_path(clean_path)
+    df = pd.read_parquet(clean_path)
+
+    name = (conf or db_connection.settings())["database"]
+    started = time.perf_counter()
+    created = create_db.create_database_if_missing(conf)
+    with db_connection.connect(conf) as conn:
+        create_db.create_schema(conn)
+        append_duration(config.STEP_DB_SCHEMA, time.perf_counter() - started, None, source_label, durations_path)
+        print(f"      Base \"{name}\" : {'créée' if created else 'déjà existante'}, schéma recréé")
+
+        started = time.perf_counter()
+        tables = load(df, conn)
+        append_duration(config.STEP_DB_LOAD, time.perf_counter() - started, tables["products"], source_label,
+                        durations_path)
+        print("      Chargement, lignes par table :")
+        for table, count in tables.items():
+            print(f"        {table} : {count}")
+
+        results = controls(conn)
+        print("      Contrôles du chargement :")
+        for control, rows in results.items():
+            if control != "volumétrie par table":   # déjà affichée ci-dessus
+                print(f"        {control} : {rows}")
+    return {"tables": tables, "controls": results}

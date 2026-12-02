@@ -1,4 +1,4 @@
-"""Tests de src/storage/run_queries.py : lecture du SQL, contrôles sur le Parquet, comparaison avec la base de TEST.
+"""Tests de src/storage/run_queries.py : requêtes, contrôles sur le Parquet, comparaison avec la base de TEST.
 
 Les tests avec base lisent TEST_DATABASE_URL (jamais la vraie base) et sont ignorés sans elle.
 """
@@ -10,8 +10,8 @@ import pandas as pd
 import psycopg
 import pytest
 
-from src import cleaning, create_db, load_db
-from src.storage import convert_parquet
+from src import cleaning
+from src.storage import convert_parquet, create_db, load_db
 from src.storage import run_queries as rq
 
 TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL")
@@ -66,7 +66,7 @@ def parquet_dir(clean_df, tmp_path_factory):
 @pytest.fixture(scope="module")
 def parquet_run(parquet_dir):
     """Les cinq contrôles exécutés en DuckDB sur le Parquet."""
-    return rq.run_parquet(parquet_dir, rq.load_queries())
+    return rq.run_parquet(parquet_dir)
 
 
 def _rows_as_dict(result, key, value):
@@ -74,38 +74,15 @@ def _rows_as_dict(result, key, value):
     return dict(zip(rq._column(result, key), rq._column(result, value)))
 
 
-# --- Lecture du fichier SQL ---
-def test_load_queries_reads_the_five_named_queries_in_order():
-    assert list(rq.load_queries()) == list(rq.TITLES)
+# --- Requêtes ---
+def test_queries_follow_the_report_titles():
+    assert list(rq.QUERIES) == list(rq.TITLES)
 
 
-def test_load_queries_replaces_every_parameter_with_cleaning_constants():
-    queries = rq.load_queries()
-    assert not any("$" in query for query in queries.values())
-    assert f"+ {cleaning.SUGARS_TOLERANCE:g}" in queries["bornes_coherences"]
-
-
-def test_labels_use_a_decimal_comma_and_conditions_a_decimal_point():
-    query = rq.load_queries()["bornes_coherences"]
-    assert "'sucres > glucides + 0,5 g'" in query          # libellé affiché
-    assert "sugars_100g > carbohydrates_100g + 0.5" in query   # condition SQL
-
-
-def test_load_queries_refuses_sql_before_the_first_marker(tmp_path):
-    path = tmp_path / "bad.sql"
-    path.write_text("SELECT 1;\n-- @nom: a\nSELECT 2;\n", encoding="utf-8")
-    with pytest.raises(ValueError, match="premier marqueur"):
-        rq.load_queries(path)
-
-
-def test_load_queries_refuses_duplicate_name_and_unknown_parameter(tmp_path):
-    path = tmp_path / "bad.sql"
-    path.write_text("-- @nom: a\nSELECT 1;\n-- @nom: a\nSELECT 2;\n", encoding="utf-8")
-    with pytest.raises(ValueError, match="double"):
-        rq.load_queries(path)
-    path.write_text("-- @nom: a\nSELECT $inconnu;\n", encoding="utf-8")
-    with pytest.raises(KeyError):
-        rq.load_queries(path)
+def test_thresholds_come_from_cleaning():
+    query = rq.QUERIES["bornes_coherences"]
+    assert f"carbohydrates_100g + {cleaning.SUGARS_TOLERANCE}" in query
+    assert f"NOT BETWEEN 0 AND {cleaning.KCAL_MAX}" in query
 
 
 # --- Contrôles sur le Parquet ---
@@ -145,7 +122,7 @@ def test_checks_pass_except_missing_grade_c(parquet_run):
 
 def test_run_parquet_refuses_an_incomplete_folder(parquet_dir, tmp_path):
     with pytest.raises(FileNotFoundError, match="convert_parquet"):
-        rq.run_parquet(tmp_path / "vide", rq.load_queries())
+        rq.run_parquet(tmp_path / "vide")
 
 
 # --- Comparaison et rapport ---
@@ -187,7 +164,7 @@ def conn(clean_df):
 
 @needs_db
 def test_database_and_parquet_give_the_same_results(conn, parquet_run):
-    database = rq.run_postgres(conn, rq.load_queries())
+    database = rq.run_postgres(conn)
     same = rq.compare(parquet_run, database)
     assert all(same.values()), same
 
@@ -195,7 +172,7 @@ def test_database_and_parquet_give_the_same_results(conn, parquet_run):
 @needs_db
 def test_a_missing_product_in_the_database_is_detected(conn, parquet_run):
     conn.execute("DELETE FROM products WHERE code = '6000006'")
-    database = rq.run_postgres(conn, rq.load_queries())
+    database = rq.run_postgres(conn)
     same = rq.compare(parquet_run, database)
     assert not same["volumétrie"] and not same["comptage_par_rayon"]
     text = rq.build_markdown(parquet_run, "x", database, date="2026-01-01")

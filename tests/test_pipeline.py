@@ -15,8 +15,8 @@ import pytest
 from psycopg.conninfo import conninfo_to_dict
 
 from nutriscope import pipeline
-from src import config, extract, load_db, utils
-from src.storage import convert_parquet, export_features
+from src import config, extract, utils
+from src.storage import convert_parquet, db_connection, export_features
 
 TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL")
 needs_db = pytest.mark.skipif(not TEST_DATABASE_URL, reason="TEST_DATABASE_URL absente (base PostgreSQL de test)")
@@ -188,7 +188,7 @@ def test_reset_removes_dated_outputs_but_keeps_exports(make_ctx):
 
 # --- Source et ligne de commande ---
 def test_source_comes_from_option_then_variable_then_default(make_ctx, tmp_path, monkeypatch):
-    monkeypatch.setattr(load_db, "ENV_PATH", tmp_path / "absent.env")   # le db.env réel n'intervient pas
+    monkeypatch.setattr(db_connection, "ENV_PATH", tmp_path / "absent.env")   # le db.env réel n'intervient pas
     monkeypatch.delenv(config.SOURCE_ENV, raising=False)
     explicit = tmp_path / "x.parquet"
     assert pipeline.resolve_source(make_ctx(scope=pipeline.FRANCE, source=explicit)) == explicit
