@@ -9,7 +9,7 @@ import psycopg
 from psycopg import sql
 
 from src import config
-from src.storage import db_connection, load_db
+from src.storage import db_connection
 
 SQL_PATH = config.ROOT / "sql" / "create_db.sql"
 ADMIN_DATABASE = "postgres"   # base qui existe toujours : on s'y connecte pour créer les autres
@@ -37,4 +37,4 @@ if __name__ == "__main__":
     print(f"Base \"{db_connection.settings()['database']}\" :", "créée" if created else "déjà existante")
     with db_connection.connect() as connection:
         create_schema(connection)
-    print("Schéma créé :", ", ".join(load_db.TABLES))
+    print("Schéma créé")

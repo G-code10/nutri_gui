@@ -5,12 +5,16 @@ Le remplissage se fait en seule transaction : si une étape échoue, rien n'est 
 Pour un rechargement complet, recréer le schéma avant.
 """
 
+import time
+from pathlib import Path
+
 import pandas as pd
 import psycopg
 
-from src import schema
+from src import config, schema
+from src.storage import create_db, db_connection
 from src.config import UNKNOWN_AISLE
-from src.utils import aisle_code
+from src.utils import aisle_code, append_duration, display_path
 
 TABLES = ["aisles", "brands", "categories", "products", "nutrients", "product_categories"]
 
@@ -121,3 +125,36 @@ def load(df: pd.DataFrame, conn: psycopg.Connection) -> dict[str, int]:
               _rows(links[["code", "category_id", "position"]]))
 
     return count_rows(conn)
+
+
+def rebuild_database(clean_path: Path, conf: dict | None = None, durations_path: Path | None = None) -> dict:
+    """Recrée le schéma, charge le nettoyé écrit et rejoue les contrôles du chargement ; renvoie tables et contrôles.
+
+    Rechargement complet : la base créée si elle manque, le schéma recréé (tables vides), puis le chargement en une
+    transaction (load()). Lit le nettoyé sur disque : la base part du même fichier que le Parquet.
+    """
+    source_label = display_path(clean_path)
+    df = pd.read_parquet(clean_path)
+
+    name = (conf or db_connection.settings())["database"]
+    started = time.perf_counter()
+    created = create_db.create_database_if_missing(conf)
+    with db_connection.connect(conf) as conn:
+        create_db.create_schema(conn)
+        append_duration(config.STEP_DB_SCHEMA, time.perf_counter() - started, None, source_label, durations_path)
+        print(f"      Base \"{name}\" : {'créée' if created else 'déjà existante'}, schéma recréé")
+
+        started = time.perf_counter()
+        tables = load(df, conn)
+        append_duration(config.STEP_DB_LOAD, time.perf_counter() - started, tables["products"], source_label,
+                        durations_path)
+        print("      Chargement, lignes par table :")
+        for table, count in tables.items():
+            print(f"        {table} : {count}")
+
+        results = controls(conn)
+        print("      Contrôles du chargement :")
+        for control, rows in results.items():
+            if control != "volumétrie par table":   # déjà affichée ci-dessus
+                print(f"        {control} : {rows}")
+    return {"tables": tables, "controls": results}

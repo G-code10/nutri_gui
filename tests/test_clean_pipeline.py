@@ -9,7 +9,7 @@ import pytest
 from psycopg.conninfo import conninfo_to_dict
 
 from src import clean_pipeline, config
-from src.storage import convert_parquet
+from src.storage import convert_parquet, load_db
 
 TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL")
 needs_db = pytest.mark.skipif(not TEST_DATABASE_URL, reason="TEST_DATABASE_URL absente (base PostgreSQL de test)")
@@ -176,9 +176,9 @@ def test_clean_returns_volumes_and_written_files(source, tmp_path, clean_path):
 
 
 @needs_db
-def test_load_database_loads_the_written_clean_file(source, tmp_path, clean_path, database_conf):
-    """load_database() seule (étape load_db) : relit le nettoyé sur disque et le charge entièrement."""
+def test_rebuild_database_loads_the_written_clean_file(source, tmp_path, clean_path, database_conf):
+    """load_db.rebuild_database() seule (étape load_db) : relit le nettoyé sur disque et le charge entièrement."""
     clean_pipeline.clean(source, clean_path, tmp_path / "rapport.md")
-    summary = clean_pipeline.load_database(clean_path, database_conf)
+    summary = load_db.rebuild_database(clean_path, database_conf)
     assert summary["tables"]["products"] == 2
     assert summary["controls"]["codes en double"] == [(0,)]
