@@ -240,7 +240,7 @@ def build_markdown(
     header = (
         "# Contrôles du stockage analytique\n\n"
         f"- Date : {date}\n- Source : `{source}` ({format_int(parquet.total)} produits)\n- {CREDIT}\n"
-        "- Requêtes : src/storage/run_queries.py, seuils tirés de src/cleaning.py\n"
+        "- Requêtes : sql/controles.sql, seuils tirés de src/cleaning.py\n"
         "- Généré par `python -m src.storage.run_queries` : ne pas modifier à la main."
     )
     sections = [header]

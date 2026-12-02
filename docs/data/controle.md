@@ -1,9 +1,9 @@
 # Contrôles du stockage analytique
 
-- Date : 2026-11-09
-- Source : `data/parquet/products_20261109` (521 240 produits)
+- Date : 2026-12-02
+- Source : `data/parquet/products_20261116` (521 240 produits)
 - Données : Open Food Facts contributors - ODbL (https://opendatacommons.org/licenses/odbl/1-0/).
-- Requêtes : `sql/controles.sql` ; paramètres tirés de `src/cleaning.py` : kcal_max = 900, sugars_tolerance = 0,5, saturated_tolerance = 0,5, salt_per_sodium = 2,5, salt_sodium_tolerance = 0,1, alcohol_group = en:alcoholic-beverages
+- Requêtes : sql/controles.sql, seuils tirés de src/cleaning.py
 - Généré par `python -m src.storage.run_queries` : ne pas modifier à la main.
 
 ## Vérifications
@@ -63,8 +63,6 @@ Mêmes requêtes sur les deux moteurs ; résultats identiques.
 | en-sugary-snacks | 100 663 | 91,3 | 93,7 | 100,0 |
 | unknown | 51 100 | 70,1 | 90,7 | 100,0 |
 
-Catégories : 100 % attendu partout, le nettoyage supprime les produits sans catégorie.
-
 ## 3. Doublons
 
 | controle | groupes | lignes_en_trop |
@@ -77,13 +75,11 @@ Catégories : 100 % attendu partout, le nettoyage supprime les produits sans cat
 | ordre | nature | anomalie | produits |
 | --- | --- | --- | --- |
 | 1 | borne | nutriment hors [0, 100] g | 0 |
-| 2 | borne | énergie hors [0, 900] kcal | 0 |
-| 3 | cohérence | sucres > glucides + 0,5 g | 0 |
-| 4 | cohérence | saturés > lipides + 0,5 g | 0 |
-| 5 | cohérence | sel ≠ sodium × 2,5 (écart > 0,1 g) | 0 |
+| 2 | borne | énergie hors [0, 900.0] kcal | 0 |
+| 3 | cohérence | sucres > glucides + 0.5 g | 0 |
+| 4 | cohérence | saturés > lipides + 0.5 g | 0 |
+| 5 | cohérence | sel ≠ sodium × 2.5 (écart > 0.1 g) | 0 |
 | 6 | cohérence | énergie nulle avec un macronutriment positif (hors alcool) | 33 |
-
-Bornes : 0 attendu. Cohérences : mêmes tolérances que le nettoyage ; les lignes restantes sont listées ici, pas filtrées : une valeur à corriger revient au nettoyage sous forme de règle.
 
 ## 5. Distribution du Nutri-Score
 
@@ -96,5 +92,3 @@ Bornes : 0 attendu. Cohérences : mêmes tolérances que le nettoyage ; les lign
 | e | 131 862 | 25,3 | 23,3 |
 | not-applicable | 21 372 | 4,1 | — |
 | null | 39 067 | 7,5 | — |
-
-« unknown » et « not-applicable » sont effacés au nettoyage : not-applicable reste visible par le drapeau grade_not_applicable, unknown est compté dans null. La part d'« unknown » dans le brut figure dans docs/data/rapport_nettoyage.md (règle normalize_grade).
