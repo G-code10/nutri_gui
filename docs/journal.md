@@ -385,3 +385,29 @@ Agent minimal (create_agent, ChatOpenAI branché sur qwen3:8b dans Ollama, un ou
 - DuckDB sur le Parquet nettoyé : environ 22 ms, parce qu'il parcourt le fichier faute d'index. PostgreSQL trouve la ligne par l'index de la clé primaire. Cela confirme le choix de PostgreSQL pour lire une fiche.
 - Piste pour "src/api/" : garder les connexions ouvertes avec un pool (psycopg_pool), à justifier comme nouvelle dépendance. La latence de l'assistant n'est pas encore mesurable (placeholder), ce sera la route lente en production.
 - Phrase pour l'oral : « J'ai mesuré qu'une lecture par code prend environ 1 ms dans PostgreSQL, mais que l'ouverture de la connexion en coûte plus de 20. C'est la connexion qu'il faut optimiser, pas la requête. »
+
+### Organisation de l'API : inspiration "pixel_assistant" (02/12)
+
+- Modèle retenu pour "src/api/" : une route reçoit la requête, appelle une fonction de "src/" et renvoie un schéma Pydantic. Pas de logique métier dans la route.
+- Raisons : la même fonction sert à la route et à l'outil de l'assistant (pas de copie), elle se teste sans lancer l'API, et changer de framework web ne toucherait que la couche des routes.
+- Le modèle et les ressources lourdes se chargent une seule fois au démarrage ("lifespan"), pour le même principe que la connexion PostgreSQL mesurée la veille : on paie le coût d'ouverture une fois, pas à chaque requête.
+- Écarté pour rester simple : authentification JWT et rôles, ORM (SQLModel), hiérarchie d'erreurs maison, middleware de latence, streaming SSE.
+- Phrase pour l'oral : « Mes routes ne font que recevoir, appeler une fonction et renvoyer. La logique est dans "src/", ce qui me permet de la tester sans serveur et de la réutiliser telle quelle dans les outils de l'assistant. »
+
+### PostgreSQL ou Parquet : un outil par type d'accès (02/12)
+
+- "get_product" (lecture par code dans PostgreSQL) et "search_product" (recherche par nom ou code dans le Parquet avec DuckDB, TP 21) ne font pas la même chose. Garder seulement la recherche par code ferait perdre la recherche par nom, dont l'assistant a besoin.
+- Piste en cours : une seule source pour l'API (PostgreSQL), avec une fonction par code et une par nom. À vérifier : l'extension "unaccent" de PostgreSQL remplace "strip_accents" de DuckDB.
+- La mesure du 01/12 ne vaut que pour la recherche par code (index de la clé primaire). Une recherche "LIKE '%...%'" n'utilise pas cet index : pas de conclusion sur la latence par nom sans nouvelle mesure.
+- Le Parquet reste utile : export daté des features avec split figé pour le bloc 3 ("export_features.py"), requêtes analytiques sur beaucoup de lignes (benchmark, contrôles).
+- Phrase pour l'oral : « J'utilise PostgreSQL pour lire une fiche par son code, parce que l'index la trouve en une milliseconde. J'utilise le Parquet avec DuckDB pour les calculs sur tout le catalogue et pour figer les données d'entraînement. Ce n'est pas l'un ou l'autre, c'est le bon outil pour chaque type d'accès. »
+
+### Modèle en service : produits nouveaux et dérive des données (02/12)
+
+- Un produit absent de l'entraînement n'est pas un problème en soi : le jeu de test sert justement à vérifier que le modèle généralise à des produits jamais vus.
+- Le vrai risque est la dérive des données ("data drift") : les recettes changent (moins de sucre, de sel), ou la règle du Nutri-Score elle-même est révisée (dates à vérifier avant de les citer). Le modèle prédit alors selon un état du monde dépassé.
+- Le score de test ne peut pas détecter cette dérive : il est tiré du même export que l'entraînement, donc du même moment.
+- Pour la détecter : comparer les statistiques des features d'un nouvel export à celles de l'export d'entraînement (DuckDB suffit), ou réévaluer le modèle sur un export récent dont on connaît les vrais grades.
+- Autre risque propre à l'API : le modèle apprend sur le Parquet mais lira des fiches PostgreSQL. Les features doivent être les mêmes colonnes, nettoyées de la même façon, dans le même ordre.
+- À garder avec le modèle : nom et date de l'export, liste ordonnée des features, hyperparamètres, métriques de test, graine du split. MLflow est prévu pour ça, mais "src/ml/modeling.py" n'enregistre encore qu'un fichier joblib. Idée : "/health" renvoie la date des données du modèle chargé.
+- Phrase pour l'oral : « Mon score de test prouve que le modèle généralise à des produits inconnus de la même époque, pas qu'il restera bon dans un an. Je garde avec le modèle la date de ses données d'entraînement, pour pouvoir comparer avec les nouveaux exports et décider quand le réentraîner. »
