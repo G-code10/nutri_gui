@@ -31,8 +31,8 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-from src import clean_pipeline, config, extract, load_db
-from src.storage import convert_parquet, export_features, run_queries
+from src import clean_pipeline, config, extract
+from src.storage import convert_parquet, db_connection, export_features, run_queries
 from src.utils import (
     DATE_FORMAT,
     append_duration,
@@ -154,7 +154,7 @@ def resolve_source(ctx: RunContext) -> Path:
         return Path(ctx.source)
     if ctx.scope == SAMPLE:
         return config.SAMPLE_RAW_PATH
-    load_dotenv(load_db.ENV_PATH)   # n'écrase pas ce qui est déjà défini dans le terminal
+    load_dotenv(db_connection.ENV_PATH)   # n'écrase pas ce qui est déjà défini dans le terminal
     value = os.environ.get(config.SOURCE_ENV)
     if not value:
         return config.FOOD_PARQUET

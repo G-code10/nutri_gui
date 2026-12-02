@@ -15,7 +15,7 @@ import pytest
 
 from src import cleaning, config, create_db, load_db, utils
 from src.storage import benchmark as bm
-from src.storage import convert_parquet
+from src.storage import convert_parquet, db_connection
 
 TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL")
 needs_db = pytest.mark.skipif(not TEST_DATABASE_URL, reason="TEST_DATABASE_URL absente (base PostgreSQL de test)")
@@ -161,5 +161,5 @@ def test_postgres_returns_the_same_rows_as_duckdb(supports, clean_df, query, mon
         create_db.create_schema(conn)
         load_db.load(clean_df, conn)
     params = psycopg.conninfo.conninfo_to_dict(TEST_DATABASE_URL)
-    monkeypatch.setenv(bm.DB_ENV, json.dumps(load_db.connection_params({**params, "database": params.pop("dbname")})))
+    monkeypatch.setenv(bm.DB_ENV, json.dumps(db_connection.connection_params({**params, "database": params.pop("dbname")})))
     assert bm.same_result(bm.measure("duckdb", query, *supports), bm.measure("postgres", query, *supports))

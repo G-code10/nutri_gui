@@ -25,6 +25,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from src import cleaning, config, create_db, load_db, report
+from src.storage import db_connection
 from src.utils import append_duration, dated_path, display_path, require_input, today
 
 DEFAULT_OUTPUT = config.CLEANING_REPORT_PATH
@@ -96,10 +97,10 @@ def load_database(clean_path: Path, conf: dict | None = None, durations_path: Pa
     log = _logger(clean_path, durations_path)
     df = pd.read_parquet(clean_path)
 
-    name = (conf or load_db.settings())["database"]
+    name = (conf or db_connection.settings())["database"]
     started = time.perf_counter()
     created = create_db.create_database_if_missing(conf)
-    with load_db.connect(conf) as conn:
+    with db_connection.connect(conf) as conn:
         create_db.create_schema(conn)
         log(config.STEP_DB_SCHEMA, started, None)
         print(f"      Base « {name} » : {'créée' if created else 'déjà existante'}, schéma recréé")

@@ -12,11 +12,12 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src import config, create_db, load_db  # après l'ajout de la racine au chemin des imports
+from src import config, create_db  # après l'ajout de la racine au chemin des imports
+from src.storage import db_connection
 
 # Chargé dès l'import de ce fichier, donc avant la collecte des tests (qui lisent TEST_DATABASE_URL à l'import).
 # Un export fait dans le terminal l'emporte sur db.env.
-load_dotenv(load_db.ENV_PATH)
+load_dotenv(db_connection.ENV_PATH)
 
 TEST_URL_ENV = "TEST_DATABASE_URL"   # connexion complète à la base de test, lue par les fichiers de test
 TEST_DB_ENV = "TEST_POSTGRES_DB"     # ou seulement le nom de la base de test : le reste vient de db.env
@@ -33,7 +34,7 @@ def _test_database_url() -> str | None:
     name = os.environ.get(TEST_DB_ENV)
     if not name:
         return None
-    return make_conninfo(**{**load_db.connection_params(), "dbname": name})
+    return make_conninfo(**{**db_connection.connection_params(), "dbname": name})
 
 
 # Les fichiers de test lisent TEST_DATABASE_URL à leur import, qui vient après celui de ce fichier
@@ -56,7 +57,7 @@ def test_database():
     name = params.pop("dbname", None)
     if not name:
         pytest.exit("La connexion de test doit nommer une base (TEST_POSTGRES_DB=nutriscope_test).", returncode=2)
-    if name == load_db.settings()["database"]:
+    if name == db_connection.settings()["database"]:
         pytest.exit(
             f"La base de test vise la vraie base « {name} » : les tests la videraient. Choisis un autre TEST_POSTGRES_DB.",
             returncode=2,

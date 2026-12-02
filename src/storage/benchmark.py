@@ -608,11 +608,11 @@ def run(
     env = os.environ.copy()
     machine = machine_info()
     if "postgres" in engines:
-        from src import load_db
+        from src.storage import db_connection
 
-        params = load_db.connection_params(conf)
+        params = db_connection.connection_params(conf)
         env[DB_ENV] = json.dumps(params)
-        with load_db.connect(conf) as conn:
+        with db_connection.connect(conf) as conn:
             machine["Serveur PostgreSQL"] = conn.execute("SHOW server_version").fetchone()[0]
 
     checks = {query: {engine: spawn(engine, query, clean_path, parquet_dir, env) for engine in engines}

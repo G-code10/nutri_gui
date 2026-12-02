@@ -64,52 +64,6 @@ def test_aisle_label():
     assert load_db.aisle_label("en:fruits-and-vegetables") == "Fruits and vegetables"
 
 
-@pytest.fixture
-def isolated_env(monkeypatch, tmp_path):
-    """Ni db.env réel ni variables POSTGRES_* : le test ne dépend pas de ta machine."""
-    monkeypatch.setattr(load_db, "ENV_PATH", tmp_path / "db.env")
-    # Copie jetable de l'environnement : ce que le test y écrit disparaît avec lui
-    copy = {k: v for k, v in os.environ.items() if k not in load_db.ENV_VARIABLES}
-    monkeypatch.setattr(os, "environ", copy)
-    return tmp_path / "db.env"
-
-
-def test_settings_without_env_file_uses_conf(isolated_env):
-    assert load_db.settings() == load_db.CONF
-
-
-def test_settings_reads_database_and_password_from_env_file(isolated_env):
-    isolated_env.write_text("POSTGRES_DB=autre_base\nPOSTGRES_PASSWORD=secret\n", encoding="utf-8")
-    settings = load_db.settings()
-    assert settings["database"] == "autre_base"
-    assert settings["password"] == "secret"
-    assert settings["user"] == "postgres"   # le reste vient de CONF
-
-
-def test_settings_optional_variables_override_conf(isolated_env):
-    isolated_env.write_text("POSTGRES_USER=moi\nPOSTGRES_HOST=db\nPOSTGRES_PORT=5433\n", encoding="utf-8")
-    settings = load_db.settings()
-    assert (settings["user"], settings["host"], settings["port"]) == ("moi", "db", 5433)   # port en entier
-
-
-def test_settings_ignores_commented_lines(isolated_env):
-    isolated_env.write_text("# POSTGRES_HOST=db\nPOSTGRES_DB=autre_base\n", encoding="utf-8")
-    assert load_db.settings()["host"] == "localhost"
-
-
-def test_connection_params_translate_conf_for_psycopg():
-    params = load_db.connection_params({"database": "base", "user": "moi", "debug": True})
-    assert params == {"dbname": "base", "user": "moi"}
-
-
-def test_connect_translates_conf_for_psycopg(isolated_env, monkeypatch):
-    received = {}
-    monkeypatch.setattr(psycopg, "connect", lambda **kwargs: received.update(kwargs))
-    load_db.connect()
-    assert received == {"dbname": "nutriscope", "user": "postgres", "host": "localhost", "port": 5432,
-                        "autocommit": True}   # « database » devient « dbname », « debug » est retiré
-
-
 # --- Avec une base de test ---
 @pytest.fixture
 def conn():
