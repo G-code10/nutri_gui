@@ -128,10 +128,10 @@ def load(df: pd.DataFrame, conn: psycopg.Connection) -> dict[str, int]:
 
 
 def rebuild_database(clean_path: Path, conf: dict | None = None, durations_path: Path | None = None) -> dict:
-    """Recrée le schéma, charge le nettoyé écrit et rejoue les contrôles du chargement ; renvoie tables et contrôles.
+    """Reconstruit la base : la crée si elle manque, recrée les tables, charge le nettoyé et lance les contrôles.
 
-    Rechargement complet : la base créée si elle manque, le schéma recréé (tables vides), puis le chargement en une
-    transaction (load()). Lit le nettoyé sur disque : la base part du même fichier que le Parquet.
+    Lit le nettoyé sur le disque pour que la base parte du même fichier que le parquet,
+    Renvoie les lignes par table et les résultats des contrôles.
     """
     source_label = display_path(clean_path)
     df = pd.read_parquet(clean_path)

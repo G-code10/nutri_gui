@@ -65,7 +65,8 @@ Où le TP 14 lira ses features : dans `data/exports/features_nutriscore_<AAAAMMJ
 
 ```bash
 python -m src.extract --country en:france                                    # brut : extrait France
-python -m src.clean_pipeline --source data/raw/extrait_france.parquet --report /tmp/rapport.md   # nettoyé + base
+python -m nutriscope.pipeline clean                                          # nettoyé et rapport
+python -m nutriscope.pipeline load_db                                        # base rechargée
 python -m src.storage.convert_parquet                                        # Parquet partitionné
 python -m src.storage.run_queries                                            # contrôles Parquet / base
 python -m src.storage.export_features                                        # export features daté (--force pour réécrire)
