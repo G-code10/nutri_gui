@@ -10,8 +10,8 @@ import pandas as pd
 import psycopg
 import pytest
 
-from src import cleaning, create_db, load_db
-from src.storage import convert_parquet
+from src import cleaning, load_db
+from src.storage import convert_parquet, create_db
 from src.storage import run_queries as rq
 
 TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL")

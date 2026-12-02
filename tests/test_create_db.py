@@ -9,7 +9,8 @@ import os
 import psycopg
 import pytest
 
-from src import create_db, load_db
+from src import load_db
+from src.storage import create_db
 
 TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL")
 pytestmark = pytest.mark.skipif(not TEST_DATABASE_URL, reason="TEST_DATABASE_URL absente (base PostgreSQL de test)")

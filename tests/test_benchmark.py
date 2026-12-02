@@ -13,9 +13,9 @@ import pandas as pd
 import psycopg
 import pytest
 
-from src import cleaning, config, create_db, load_db, utils
+from src import cleaning, config, load_db, utils
 from src.storage import benchmark as bm
-from src.storage import convert_parquet, db_connection
+from src.storage import convert_parquet, create_db, db_connection
 
 TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL")
 needs_db = pytest.mark.skipif(not TEST_DATABASE_URL, reason="TEST_DATABASE_URL absente (base PostgreSQL de test)")

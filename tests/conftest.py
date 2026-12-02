@@ -12,8 +12,8 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src import config, create_db  # après l'ajout de la racine au chemin des imports
-from src.storage import db_connection
+from src import config  # après l'ajout de la racine au chemin des imports
+from src.storage import create_db, db_connection
 
 # Chargé dès l'import de ce fichier, donc avant la collecte des tests (qui lisent TEST_DATABASE_URL à l'import).
 # Un export fait dans le terminal l'emporte sur db.env.
