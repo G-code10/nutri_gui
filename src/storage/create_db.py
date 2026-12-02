@@ -8,8 +8,8 @@ Lancement seul : python -m src.storage.create_db
 import psycopg
 from psycopg import sql
 
-from src import config, load_db
-from src.storage import db_connection
+from src import config
+from src.storage import db_connection, load_db
 
 SQL_PATH = config.ROOT / "sql" / "create_db.sql"
 ADMIN_DATABASE = "postgres"   # base qui existe toujours : on s'y connecte pour créer les autres

@@ -24,8 +24,8 @@ import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from src import cleaning, config, load_db, report
-from src.storage import create_db, db_connection
+from src import cleaning, config, report
+from src.storage import create_db, db_connection, load_db
 from src.utils import append_duration, dated_path, display_path, require_input, today
 
 DEFAULT_OUTPUT = config.CLEANING_REPORT_PATH

@@ -10,7 +10,7 @@ récente sont dans utils.py (dated_path, find_input, prune_versions).
 
 Ce qui n'est PAS ici :
 - les constantes métier du nettoyage (KCAL_MAX, RANGES, tolérances...) : paramètres des règles, dans cleaning.py ;
-- la connexion à la base (CONF, db.env) : dans load_db.py ;
+- la connexion à la base (CONF, db.env) : dans storage/db_connection.py ;
 - ce qui ne sert qu'à un seul module.
 """
 
