@@ -411,3 +411,11 @@ Agent minimal (create_agent, ChatOpenAI branché sur qwen3:8b dans Ollama, un ou
 - Autre risque propre à l'API : le modèle apprend sur le Parquet mais lira des fiches PostgreSQL. Les features doivent être les mêmes colonnes, nettoyées de la même façon, dans le même ordre.
 - À garder avec le modèle : nom et date de l'export, liste ordonnée des features, hyperparamètres, métriques de test, graine du split. MLflow est prévu pour ça, mais "src/ml/modeling.py" n'enregistre encore qu'un fichier joblib. Idée : "/health" renvoie la date des données du modèle chargé.
 - Phrase pour l'oral : « Mon score de test prouve que le modèle généralise à des produits inconnus de la même époque, pas qu'il restera bon dans un an. Je garde avec le modèle la date de ses données d'entraînement, pour pouvoir comparer avec les nouveaux exports et décider quand le réentraîner. »
+
+### Simplification de "missing_strategy" (03/12)
+
+- L'ancienne règle 11 lisait un petit langage de décisions : "flag", "keep", "constant:valeur", "drop_column", "median_by_group", "mode", combinables avec "+". Seul "flag" agissait vraiment. "median_by_group" et "mode" ne faisaient rien, "constant" et "drop_column" ne servaient jamais.
+- Remplacée par une liste "FLAG_COLUMNS" et une boucle for qui pose un drapeau "colonne_missing" sans remplir la valeur. Même résultat sur les données, 11 drapeaux comme avant.
+- Tests adaptés dans "tests/test_cleaning.py" : les tests du vocabulaire sont retirés, et un test vérifie qu'un drapeau déjà posé est gardé.
+- Reste à mettre à jour : "docs/data/strategie_manquants.md", "docs/data/tableau_regles_metiers.md", "docs/todo.md", puis régénérer "docs/data/rapport_nettoyage.md" avec --docs.
+- Phrase pour l'oral : "Au nettoyage, je signale les manquants par un drapeau mais je ne les remplis pas. Le remplissage par la médiane apprend quelque chose des données, il se fait donc dans le pipeline scikit-learn, après le split, pour ne rien apprendre du jeu de test."

@@ -60,34 +60,14 @@ RANGES = {
     "energy_kj_100g": (0, KJ_MAX),
 }
 
-# Vocabulaire fermé de missing_strategy : décisions combinables avec « + » (ex. "flag+median_by_group")
-# et "constant:<valeur>". median_by_group et mode sont reconnues mais appliquées dans le pipeline ML.
-MISSING_VOCABULARY = {"keep", "flag", "median_by_group", "mode", "drop_column"}
-
-# Stratégie par défaut : reflet du tableau de décisions, colonne par colonne
-DEFAULT_MISSING_STRATEGY = {
-    "brands": "flag",
-    "product_name": "flag",
-    "ingredients_text": "flag",
-    "nova_group": "flag",
-    "fat_100g": "flag+median_by_group",
-    "proteins_100g": "flag+median_by_group",
-    "fiber_100g": "flag",
-    "fruits_vegetables_legumes_100g": "flag",
-    "carbohydrates_100g": "flag",
-    "sugars_100g": "flag",
-    "saturated_fat_100g": "flag",
-    "energy_kcal_100g": "median_by_group",  # drapeau posé après les dérivations par derive_missing_energy
-    "salt_100g": "keep",                    # dérivé du sodium (relation exacte)
-    "sodium_100g": "keep",
-    "allergens": "keep",                    # drapeau posé par handle_allergens_unknown
-    "serving_size": "keep",
-    "completeness": "keep",
-    "nutriscore_score": "keep",
-    "nutriscore_grade": "keep",
-    "food_groups_tag_1": "keep",
-    "categories_tags": "keep",
-}
+# Colonnes dont le manque est signalé par un drapeau <colonne>_missing, sans remplir la valeur.
+# Les autres colonnes sont gardées telles quelles. energy_kcal_100g reçoit son drapeau dans derive_missing_energy,
+# allergens dans handle_allergens_unknown, et salt / sodium sont dérivés l'un de l'autre.
+FLAG_COLUMNS = [
+    "brands", "product_name", "ingredients_text", "nova_group",
+    "fat_100g", "proteins_100g", "fiber_100g", "fruits_vegetables_legumes_100g",
+    "carbohydrates_100g", "sugars_100g", "saturated_fat_100g",
+]
 
 
 @dataclass
@@ -466,51 +446,19 @@ def handle_allergens_unknown(df: pd.DataFrame) -> tuple[pd.DataFrame, RuleReport
 
 
 def missing_strategy(
-    df: pd.DataFrame, strategy: dict[str, str] = DEFAULT_MISSING_STRATEGY
+    df: pd.DataFrame, columns: list[str] = FLAG_COLUMNS
 ) -> tuple[pd.DataFrame, RuleReport]:
-    """11. Stratégie de manquants : applique la décision de chaque colonne (dictionnaire, vocabulaire fermé).
-
-    Décisions : keep, flag (colonne <col>_missing), constant:<valeur>, drop_column, et median_by_group / mode
-    (reconnues mais non appliquées ici : imputation statistique, réservée au pipeline ML après le split).
-    Plusieurs décisions se combinent avec « + ». Une décision inconnue lève ValueError, une colonne absente KeyError.
-    """
-    parsed = {}
-    for column, decision in strategy.items():
-        if column not in df.columns:
-            raise KeyError(f"Colonne absente du DataFrame : {column}")
-        tokens = decision.split("+")
-        for token in tokens:
-            if token not in MISSING_VOCABULARY and not token.startswith("constant:"):
-                raise ValueError(f"Décision inconnue pour {column} : {token}")
-        parsed[column] = sorted(tokens, key=lambda token: token == "drop_column")  # suppression en dernier
-
+    """11. Manquants signalés par un drapeau, jamais remplis : l'imputation se fait dans le pipeline ML, après le split."""
     res = df.copy()
-    touched = pd.Series(False, index=res.index)
-    counts = {"flags_set": 0, "constants_filled": 0, "deferred": 0, "columns_dropped": 0}
-
-    for column, tokens in parsed.items():
-        for token in tokens:
-            if token == "flag":
-                # Un drapeau déjà posé est conservé : une règle ultérieure a pu remplir la valeur (idempotence)
-                flag_name = f"{column}_missing"
-                previous = res[flag_name].fillna(False).astype(bool) if flag_name in res.columns else False
-                res[flag_name] = (res[column].isna() | previous).astype("boolean")
-                counts["flags_set"] += 1
-            elif token.startswith("constant:"):
-                value = token.split(":", 1)[1]
-                if pd.api.types.is_numeric_dtype(res[column]):
-                    value = float(value)
-                missing = res[column].isna()
-                res[column] = res[column].fillna(value)
-                touched |= missing
-                counts["constants_filled"] += int(missing.sum())
-            elif token in ("median_by_group", "mode"):
-                counts["deferred"] += 1
-            elif token == "drop_column":
-                res = res.drop(columns=[column])
-                counts["columns_dropped"] += 1
-
-    return res, _report("missing_strategy", df, res, touched, **counts)
+    for column in columns:
+        flag_name = f"{column}_missing"
+        # Un drapeau déjà posé est gardé : une règle suivante a pu remplir la valeur (idempotence)
+        if flag_name in res.columns:
+            previous = res[flag_name].fillna(False).astype(bool)
+        else:
+            previous = False
+        res[flag_name] = (res[column].isna() | previous).astype("boolean")
+    return res, _report("missing_strategy", df, res, None, flags_set=len(columns))
 
 
 def fill_saturated_zero_if_low_fat(df: pd.DataFrame) -> tuple[pd.DataFrame, RuleReport]:
