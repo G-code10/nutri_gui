@@ -47,12 +47,12 @@ Tâches en cours, reprises des parties "À reprendre" du journal le 26/11/2026 e
 
 ## Nettoyage (bloc 2)
 
-- [ ] Drapeaux "_missing" redondants : décider s'il faut les retirer. (26/11)
+- [x] Drapeaux "_missing" redondants : décider s'il faut les retirer. (26/11, fait le 03/12)
     - Constat : dans le parquet nettoyé, les drapeaux "<col>_missing" des colonnes restées vides (fibres, sucres, glucides, protéines, matières grasses, fruits et légumes, nova, nom, marque, ingrédients) valent exactement "<col> IS NULL". Vérifié pour les fibres : 249 269 drapeaux pour 249 269 valeurs vides.
     - Ils ne servent nulle part en aval : la base ne les stocke pas ("sql/create_db.sql", ligne 12), l'export d'entraînement ne les contient pas, et le pipeline du modèle recrée son propre indicateur avec "SimpleImputer(add_indicator=True)" ("src/ml/modeling.py", ligne 35). Les fiches produits ne les lisent pas non plus.
     - La justification écrite dans "sql/create_db.sql" ("ils vivent dans le Parquet pour le ML") n'est donc plus vraie.
     - Règle retenue : un drapeau qui vaut exactement "<col> IS NULL", qui n'est utilisé ni en base ni dans les features, et qu'on ne sait pas justifier, ne sert à rien. Seuls les drapeaux qui gardent une information perdue autrement ont leur place : "grade_not_applicable", "saturated_fat_100g_missing" et "energy_kcal_100g_missing" (valeur remplie ou recalculée).
-    - Pour les retirer : vérifier "allergens_missing" à part (NULL et chaîne vide n'ont pas le même sens), passer de "flag" à "keep" dans "DEFAULT_MISSING_STRATEGY" ("src/cleaning.py"), adapter les tests ("tests/test_cleaning.py" lignes 345 à 348, "tests/test_convert_parquet.py" lignes 36 et 114) et le commentaire de "sql/create_db.sql".
+    - Pour les retirer : vérifier "allergens_missing" à part (NULL et chaîne vide n'ont pas le même sens), retirer la colonne de "FLAG_COLUMNS" ("src/cleaning.py"), adapter les tests ("tests/test_cleaning.py", "test_missing_strategy_nominal", "tests/test_convert_parquet.py" lignes 36 et 114) et le commentaire de "sql/create_db.sql".
 - [ ] Estimer les fruits-légumes à partir de la catégorie. (TP 14)
 - [ ] Marquer comme suspect le grade d'une fiche dont l'énergie a été corrigée. (TP 14)
 - [ ] Après l'EDA (TP 10, pas encore faite) : revoir les requêtes du benchmark et "docs/data/benchmark.md". (TP 12)

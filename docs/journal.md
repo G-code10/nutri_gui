@@ -425,3 +425,19 @@ Agent minimal (create_agent, ChatOpenAI branché sur qwen3:8b dans Ollama, un ou
 - L'ancienne version utilisait une fonction imbriquée "run" avec "nonlocal df" pour enchaîner les règles. Elle marchait, mais elle cachait la mise à jour de "df" et demandait d'expliquer fermeture et "nonlocal".
 - Remplacée par deux listes, "RULES_BEFORE_RANGES" et "RULES_AFTER_RANGES", et trois boucles for. Le bornage a sa propre boucle sur "RANGES", car "neutralize_range" prend une colonne et ses bornes en plus. L'ordre des règles est inchangé.
 - Phrase pour l'oral : "Mes règles ont toutes la même signature, elles prennent un DataFrame et renvoient le DataFrame nettoyé avec un compte rendu. Je peux donc les ranger dans une liste et les appeler dans une boucle, dans l'ordre où elles doivent s'appliquer."
+
+### Fin du refactor de "cleaning" : ce qui reste à faire (03/12)
+
+- Docs mises à jour pour le nouveau "missing_strategy" : "docs/data/strategie_manquants.md", "docs/data/tableau_regles_metiers.md" et "docs/todo.md". L'entrée du 26/11 qui cite "DEFAULT_MISSING_STRATEGY" est laissée telle quelle, c'est l'historique.
+- À faire : régénérer "docs/data/rapport_nettoyage.md" avec "python -m nutriscope.pipeline clean --docs". Le détail de la règle 11 n'affichera plus que "flags_set = 11", au lieu de "constants_filled", "deferred" et "columns_dropped".
+- À faire, audit point 3 : préparer un exemple chiffré de "fix_inconsistent_energy", une ligne avant et après chaque passe, pour expliquer à l'oral pourquoi la règle est idempotente et le rôle de "_effective_kcal".
+- À faire, audit point 4 : rendre plus lisibles deux tournures. "_capitalize_first_letter" combine une regex et une lambda. "drop_unclassifiable" utilise "hasattr(x, "__len__")" pour repérer les listes vides.
+
+### Drapeaux redondants retirés (03/12)
+
+- "FLAG_COLUMNS" ne contient plus que "saturated_fat_100g", et "handle_allergens_unknown" ne pose plus "allergens_missing". Il reste trois drapeaux, tous stockés en base : "grade_not_applicable", "saturated_fat_100g_missing" et "energy_kcal_100g_missing".
+- Raison : les 11 drapeaux retirés valaient exactement "colonne IS NULL", aucune règle ne remplissant ces colonnes ensuite. Personne ne les lisait, ni la base, ni l'export des features, ni l'application. Le modèle crée son propre indicateur avec "SimpleImputer(add_indicator=True)". Pour les allergènes, NA et chaîne vide portent déjà la différence entre inconnu et aucun allergène déclaré.
+- Mis à jour : tests de "cleaning" et de "convert_parquet", commentaire de "sql/create_db.sql", "strategie_manquants.md", "tableau_regles_metiers.md", tâche cochée dans "todo.md". Le rapport de nettoyage, à régénérer, listera 3 colonnes ajoutées au lieu de 14.
+- Phrase pour l'oral : "Je ne garde un drapeau que s'il conserve une information qu'on perdrait sans lui, parce que la valeur est remplie ou effacée ensuite. Un drapeau qui vaut exactement IS NULL ne dit rien de plus que la colonne."
+- À faire, remplace la commande notée plus haut : relancer tout le pipeline avec "python -m nutriscope.pipeline all --docs", pour que le nettoyé, la base, le Parquet et l'export repartent tous du nouveau nettoyage. Cette commande régénère aussi "rapport_nettoyage.md" et "controle.md". La règle 11 y affichera "flags_set = 1", et non 11.
+- Décision : la relance "all --docs" attend la fin des refactors des autres fichiers, "pipeline.py" et "modeling.py". Une seule relance à la fin, au lieu d'une par refactor. D'ici là, les rapports de "docs/data/" décrivent l'ancien nettoyage.

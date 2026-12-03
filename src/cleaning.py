@@ -62,14 +62,9 @@ RANGES = {
     "energy_kj_100g": (0, KJ_MAX),
 }
 
-# Colonnes dont le manque est signalé par un drapeau <colonne>_missing, sans remplir la valeur.
-# Les autres colonnes sont gardées telles quelles. energy_kcal_100g reçoit son drapeau dans derive_missing_energy,
-# allergens dans handle_allergens_unknown, et salt / sodium sont dérivés l'un de l'autre.
-FLAG_COLUMNS = [
-    "brands", "product_name", "ingredients_text", "nova_group",
-    "fat_100g", "proteins_100g", "fiber_100g", "fruits_vegetables_legumes_100g",
-    "carbohydrates_100g", "sugars_100g", "saturated_fat_100g",
-]
+# Seule colonne dont le manque est signalé ici : la règle 12 remplit ensuite les saturées à 0,
+# et sans drapeau on perdrait la trace du manque d'origine. Ailleurs, un drapeau vaudrait exactement IS NULL.
+FLAG_COLUMNS = ["saturated_fat_100g"]
 
 
 @dataclass
@@ -407,7 +402,7 @@ def neutralize_subpart_above_total(df: pd.DataFrame) -> tuple[pd.DataFrame, Rule
 
 def handle_allergens_unknown(df: pd.DataFrame) -> tuple[pd.DataFrame, RuleReport]:
     """10. Une chaîne vide sans ingrédients veut dire inconnu, avec ingrédients elle veut dire aucun allergène déclaré.
-    Le drapeau allergens_missing est calculé avant l'effacement des chaînes vides.
+    NA et chaîne vide portent cette différence, aucun drapeau n'est donc nécessaire.
     """
     res = df.copy()
     allergens = res["allergens"].astype("string")
@@ -416,11 +411,10 @@ def handle_allergens_unknown(df: pd.DataFrame) -> tuple[pd.DataFrame, RuleReport
     empty_no_ingredients = (is_empty & no_ingredients).astype(bool)
 
     unknown = (allergens.isna() | empty_no_ingredients).astype(bool)
-    res["allergens_missing"] = unknown.astype("boolean")
     res["allergens"] = allergens.mask(empty_no_ingredients)
     return res, _report(
         "handle_allergens_unknown", df, res, empty_no_ingredients,
-        flagged=unknown.sum(), empty_to_na=empty_no_ingredients.sum(),
+        unknown=unknown.sum(), empty_to_na=empty_no_ingredients.sum(),
         none_declared=(is_empty & ~no_ingredients).sum(),
     )
 
