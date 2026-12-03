@@ -419,3 +419,9 @@ Agent minimal (create_agent, ChatOpenAI branché sur qwen3:8b dans Ollama, un ou
 - Tests adaptés dans "tests/test_cleaning.py" : les tests du vocabulaire sont retirés, et un test vérifie qu'un drapeau déjà posé est gardé.
 - Reste à mettre à jour : "docs/data/strategie_manquants.md", "docs/data/tableau_regles_metiers.md", "docs/todo.md", puis régénérer "docs/data/rapport_nettoyage.md" avec --docs.
 - Phrase pour l'oral : "Au nettoyage, je signale les manquants par un drapeau mais je ne les remplis pas. Le remplissage par la médiane apprend quelque chose des données, il se fait donc dans le pipeline scikit-learn, après le split, pour ne rien apprendre du jeu de test."
+
+### Simplification de "clean" (03/12)
+
+- L'ancienne version utilisait une fonction imbriquée "run" avec "nonlocal df" pour enchaîner les règles. Elle marchait, mais elle cachait la mise à jour de "df" et demandait d'expliquer fermeture et "nonlocal".
+- Remplacée par deux listes, "RULES_BEFORE_RANGES" et "RULES_AFTER_RANGES", et trois boucles for. Le bornage a sa propre boucle sur "RANGES", car "neutralize_range" prend une colonne et ses bornes en plus. L'ordre des règles est inchangé.
+- Phrase pour l'oral : "Mes règles ont toutes la même signature, elles prennent un DataFrame et renvoient le DataFrame nettoyé avec un compte rendu. Je peux donc les ranger dans une liste et les appeler dans une boucle, dans l'ordre où elles doivent s'appliquer."

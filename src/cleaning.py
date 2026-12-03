@@ -1,5 +1,5 @@
-"""nettoyage de products_nutrition : une règle = une fonction pure, appelées dans l'ordre numéroté
-Contrat commun : def rule(df) -> tuple[pd.DataFrame, RuleReport]
+"""Nettoyage de products_nutrition : chaque règle est une fonction pure qui prend un DataFrame et renvoie le DataFrame
+nettoyé avec son compte rendu. Cette même signature permet de tester chaque règle seule et de les enchaîner dans clean.
 """
 
 import re
@@ -7,20 +7,22 @@ from dataclasses import dataclass, field
 
 import pandas as pd
 
-# --- Constantes métier ---
+# Constantes métier
 KJ_PER_KCAL = 4.184
 SALT_PER_SODIUM = 2.5
 KCAL_MAX = 900.0                    # 100 g de lipides purs = 900 kcal
 KJ_MAX = KCAL_MAX * KJ_PER_KCAL
 SODIUM_MAX = 40.0                   # le sodium représente environ 40 % de la masse du sel
-KJ_KCAL_RATIO_MIN = 3.9             # rapport kJ / kcal plausible
+# Rapport kJ / kcal plausible, autour de 4,184
+KJ_KCAL_RATIO_MIN = 3.9
 KJ_KCAL_RATIO_MAX = 4.5
 SUGARS_TOLERANCE = 0.5
 SATURATED_TOLERANCE = 0.5
 SALT_SODIUM_TOLERANCE = 0.1
 ENERGY_RELATIVE_TOLERANCE = 0.5
-ENERGY_MIN_REFERENCE = 50.0         # le calcul 4/4/9 doit valoir au moins 50 kcal pour servir de référence
-LOW_FAT_THRESHOLD = 0.5             # sous ce seuil, les saturées sont nulles (arrondi d'étiquetage)
+# Sous 50 kcal, un écart de 50 % au calcul 4/4/9 ne fait que quelques kcal : on corrigerait des valeurs justes
+ENERGY_MIN_REFERENCE = 50.0
+LOW_FAT_THRESHOLD = 0.5             # sous ce seuil, les saturées sont nulles, par arrondi d'étiquetage
 UPPERCASE_MIN_LETTERS = 4           # en dessous, on garde les sigles tels quels
 ALCOHOL_GROUP = "en:alcoholic-beverages"
 
@@ -38,14 +40,14 @@ NUTRIENT_COLUMNS = [
 ]
 STRING_COLUMNS = ["code", "product_name", "brands", "ingredients_text", "allergens", "serving_size"]
 
-# Tous les textes envoyés à la base (on y cherche les octets nuls, que PostgreSQL refuse)
+# Tous les textes envoyés à la base, où l'on cherche les octets nuls que PostgreSQL refuse
 ALL_TEXT_COLUMNS = STRING_COLUMNS + ["main_category", "food_groups_tag_1", "food_groups_tag_2", "nutriscore_grade"]
 NUL = "\x00"
 
-# Textes dont une chaîne vide veut dire « manquant » (pas allergens : '' y a un sens)
+# Textes où une chaîne vide veut dire manquant, pas allergens, où elle veut dire aucun allegène
 TEXT_COLUMNS = ["product_name", "brands", "ingredients_text", "serving_size"]
 
-# Bornes (min, max) en g/100 g, ou kcal / kJ pour l'énergie
+# Bornes minimum et maximum en g/100 g, en kcal ou en kJ pour l'énergie
 RANGES = {
     "fat_100g": (0, 100),
     "saturated_fat_100g": (0, 100),
@@ -72,7 +74,7 @@ FLAG_COLUMNS = [
 
 @dataclass
 class RuleReport:
-    """Compte rendu d'une règle : lignes comptées (une ligne touchée par plusieurs sous-règles compte une fois)."""
+    """Compte rendu d'une règle pour le rapport avant / après. Une ligne touchée par plusieurs sous-règles compte une fois."""
 
     rule: str
     rows_before: int
@@ -88,7 +90,7 @@ def _report(
     touched: pd.Series | None = None,
     **details: int,
 ) -> RuleReport:
-    """Construit un compte rendu ; `touched` est le masque des lignes dont une valeur a changé."""
+    """Construit un compte rendu. touched est le masque des lignes dont une valeur a changé."""
     n_touched = 0 if touched is None else int(touched.fillna(False).astype(bool).sum())
     return RuleReport(
         rule=rule,
@@ -99,14 +101,14 @@ def _report(
     )
 
 
-# --- Fonctions utilitaires (pas des règles) ---
+# Fonctions utilitaires, qui ne sont pas des règles
 def _grade(df: pd.DataFrame) -> pd.Series:
-    """Grade Nutri-Score en minuscules, sans espaces autour."""
+    """Grade en minuscules et sans espaces, pour comparer sans dépendre de la casse."""
     return df["nutriscore_grade"].astype("string").str.strip().str.lower()
 
 
 def _atwater_kcal(df: pd.DataFrame) -> pd.Series:
-    """Énergie reconstituée par les facteurs d'Atwater 4/4/9 (NA si un macronutriment manque)."""
+    """Énergie recalculée par les facteurs d'Atwater 4/4/9, NA si un macronutriment manque."""
     return 4 * df["carbohydrates_100g"] + 4 * df["proteins_100g"] + 9 * df["fat_100g"]
 
 
@@ -116,44 +118,41 @@ def _is_alcohol(df: pd.DataFrame) -> pd.Series:
 
 
 def _recompute_energy(res: pd.DataFrame, mask: pd.Series) -> None:
-    """Remplace les kcal par le 4/4/9 et réaligne les kJ sur les lignes du masque (modifie `res`, une copie)."""
+    """Remplace les kcal par le 4/4/9 et réaligne les kJ sur les lignes du masque. Modifie res, qui est déjà une copie."""
     new_kcal = _atwater_kcal(res).round(1)
     res["energy_kcal_100g"] = res["energy_kcal_100g"].mask(mask, new_kcal)
     res["energy_kj_100g"] = res["energy_kj_100g"].mask(mask, (new_kcal * KJ_PER_KCAL).round(1))
 
 
 def _invalidate_energy(res: pd.DataFrame, mask: pd.Series) -> None:
-    """Passe kcal ET kJ à NA sur les lignes du masque (modifie `res`, une copie).
-
-    Les deux valeurs sont suspectes : garder les kJ laisserait derive_missing_energy refaire les kcal
-    depuis eux, et la règle se déclencherait de nouveau à chaque passage (idempotence).
+    """Passe kcal et kJ à NA sur les lignes du masque. Garder les kJ laisserait derive_missing_energy refaire les kcal,
+    et la règle se déclencherait de nouveau à chaque passage.
     """
     res["energy_kcal_100g"] = res["energy_kcal_100g"].mask(mask)
     res["energy_kj_100g"] = res["energy_kj_100g"].mask(mask)
 
 
 def _effective_kcal(df: pd.DataFrame) -> pd.Series:
-    """Kcal déclarées, sinon celles que derive_missing_energy tirera des kJ (kJ / 4,184, arrondi à 0,1).
-
-    Permet à fix_inconsistent_energy de contrôler dès la première passe des kcal qui n'existent pas encore.
+    """Kcal déclarées, sinon celles que derive_missing_energy tirera des kJ. Permet à fix_inconsistent_energy de contrôler
+    dès la première passe des kcal qui n'existent pas encore.
     """
     return df["energy_kcal_100g"].fillna((df["energy_kj_100g"] / KJ_PER_KCAL).round(1))
 
 
 def _changed(before: pd.Series, after: pd.Series) -> pd.Series:
-    """Lignes où la valeur a vraiment changé (NA -> valeur ou valeur -> NA comptent, NA -> NA non)."""
+    """Lignes où la valeur a vraiment changé. Passer de NA à une valeur compte, rester NA ne compte pas."""
     differs = (before.isna() != after.isna()) | (before.notna() & after.notna() & (before != after))
     return differs.fillna(False).astype(bool)
 
 
 def _capitalize_first_letter(text: str) -> str:
-    """Minuscules, puis majuscule sur la première lettre (pas le premier caractère : « 1664 Blanc »)."""
+    """Majuscule sur la première lettre et non sur le premier caractère : "1664 ROSEE" devient "1664 Rosee"."""
     return re.sub(r"[^\W\d_]", lambda match: match.group().upper(), text.lower(), count=1)
 
 
-# --- Règles, dans l'ordre d'exécution ---
+# Règles, dans l'ordre d'exécution
 def type_columns(df: pd.DataFrame) -> tuple[pd.DataFrame, RuleReport]:
-    """1. Types : code et textes en string, nutriments en float64 (valeur non convertible -> NA)."""
+    """1. Types : textes en string, nutriments en float64. Une valeur non convertible devient NA au lieu de bloquer le nettoyage."""
     res = df.copy()
     coerced = pd.Series(False, index=res.index)
     columns_cast = 0
@@ -179,7 +178,7 @@ def type_columns(df: pd.DataFrame) -> tuple[pd.DataFrame, RuleReport]:
 
 
 def _strip_nul_characters(df: pd.DataFrame) -> tuple[pd.DataFrame, pd.Series, int]:
-    """Sous-règle : octets nuls (0x00) retirés des textes ; PostgreSQL les refuse dans un champ texte."""
+    """ Sous-règle : octets nuls retirés des textes, car PostgreSQL les refuse dans un champ texte."""
     res = df.copy()
     touched = pd.Series(False, index=res.index)
     removed = 0
@@ -188,7 +187,7 @@ def _strip_nul_characters(df: pd.DataFrame) -> tuple[pd.DataFrame, pd.Series, in
             continue
         text = res[column].astype("string")
         has_nul = text.str.contains(NUL, regex=False).fillna(False).astype(bool)
-        if has_nul.any():   # une colonne sans octet nul n'est pas touchée (son type reste inchangé)
+        if has_nul.any():   # une colonne sans octet nul n'est pas touchée, son type reste inchangé
             res[column] = text.mask(has_nul, text.str.replace(NUL, "", regex=False))
             touched |= has_nul
             removed += int(has_nul.sum())
@@ -196,7 +195,7 @@ def _strip_nul_characters(df: pd.DataFrame) -> tuple[pd.DataFrame, pd.Series, in
 
 
 def _blank_texts_to_na(df: pd.DataFrame) -> tuple[pd.DataFrame, pd.Series, int]:
-    """Sous-règle : chaîne vide ou d'espaces -> NA (sauf allergens, où '' a un sens)."""
+    """Sous-règle : texte vide ou fait d'espaces -> NA. Sauf allergens, où une chaîne vide veut dire aucun allergène."""
     res = df.copy()
     touched = pd.Series(False, index=res.index)
     blanks = 0
@@ -212,7 +211,7 @@ def _blank_texts_to_na(df: pd.DataFrame) -> tuple[pd.DataFrame, pd.Series, int]:
 
 
 def _fix_uppercase_names(df: pd.DataFrame) -> tuple[pd.DataFrame, pd.Series, int]:
-    """Sous-règle : noms tout en majuscules -> minuscules avec majuscule initiale (sigles courts conservés)."""
+    """Sous-règle : noms tout en majuscules -> minuscules avec majuscule initiale. Les sigles courts sont gardés."""
     res = df.copy()
     name = res["product_name"].astype("string")
     letters = name.str.count(r"[^\W\d_]")
@@ -226,7 +225,7 @@ def _fix_uppercase_names(df: pd.DataFrame) -> tuple[pd.DataFrame, pd.Series, int
 
 
 def _unify_brand_spelling(df: pd.DataFrame) -> tuple[pd.DataFrame, pd.Series, int]:
-    """Sous-règle : chaque variante de casse d'une marque ramenée à la graphie la plus fréquente."""
+    """Sous-règle : chaque variante de casse d'une marque ramenée à la graphie la plus fréquente, pour la compter une fois."""
     res = df.copy()
     brands = res["brands"].astype("string")
     key = brands.str.strip().str.casefold()
@@ -240,7 +239,7 @@ def _unify_brand_spelling(df: pd.DataFrame) -> tuple[pd.DataFrame, pd.Series, in
 
 
 def _strip_codes(df: pd.DataFrame) -> tuple[pd.DataFrame, pd.Series, int]:
-    """Sous-règle : espaces retirés autour du code-barres."""
+    """Sous-règle : espaces retirés autour du code-barres, sinon un même produit aurait deux codes."""
     res = df.copy()
     original = res["code"].astype("string")
     stripped = original.str.strip()
@@ -250,11 +249,8 @@ def _strip_codes(df: pd.DataFrame) -> tuple[pd.DataFrame, pd.Series, int]:
 
 
 def normalize_texts(df: pd.DataFrame) -> tuple[pd.DataFrame, RuleReport]:
-    """2. Normalisation des textes : octets nuls retirés, vides -> NA, noms en majuscules corrigés, marques unifiées,
-    codes sans espaces.
-
-    Cinq sous-règles enchaînées ; le détail du compte rendu donne le nombre de valeurs corrigées par sous-règle.
-    Les octets nuls passent en premier : un texte réduit à un octet nul devient vide, puis NA.
+    """2. Textes : cinq sous-règles enchaînées. Les octets nuls passent en premier, car un texte réduit à un octet nul
+    devient vide, puis NA.
     """
     res = df
     touched = pd.Series(False, index=df.index)
@@ -273,11 +269,8 @@ def normalize_texts(df: pd.DataFrame) -> tuple[pd.DataFrame, RuleReport]:
 
 
 def enforce_unique_code(df: pd.DataFrame) -> tuple[pd.DataFrame, RuleReport]:
-    """3. Identifiant : lignes sans code (NULL ou vide) écartées, puis une seule fiche par code.
-
-    Parmi les doublons, la fiche la plus complète (completeness) est gardée, puis la plus récente
-    (last_modified_t si présente). À égalité, la première ligne rencontrée est gardée.
-    L'ordre d'origine des lignes est conservé.
+    """3. Une seule fiche par code, la clé primaire de la base. Parmi les doublons, on garde la plus complète,
+    puis la plus récente, puis la première rencontrée.
     """
     code = df["code"].astype("string")
     missing = (code.isna() | (code.str.strip() == "")).fillna(True).astype(bool)
@@ -301,10 +294,8 @@ def enforce_unique_code(df: pd.DataFrame) -> tuple[pd.DataFrame, RuleReport]:
 
 
 def normalize_grade(df: pd.DataFrame) -> tuple[pd.DataFrame, RuleReport]:
-    """4. Nutri-Score : « unknown » et « not-applicable » deviennent NA ; on ne remplit jamais la cible.
-
-    Le drapeau grade_not_applicable est posé avant l'effacement, pour distinguer « non noté par
-    construction » d'un manquant ordinaire. Un drapeau déjà posé est conservé (idempotence).
+    """4. "unknown" et "not-applicable" deviennent NA, la cible n'est jamais remplie. Le drapeau grade_not_applicable,
+    posé avant l'effacement, distingue un produit non noté par construction d'un manquant ordinaire.
     """
     res = df.copy()
     grade = _grade(res)
@@ -321,15 +312,12 @@ def normalize_grade(df: pd.DataFrame) -> tuple[pd.DataFrame, RuleReport]:
 
 
 def drop_unclassifiable(df: pd.DataFrame) -> tuple[pd.DataFrame, RuleReport]:
-    """5. Produits inclassables supprimés : catégories vides (NULL ou liste vide), comme le TP.
-
-    Le TP vise « sans catégorie et de rayon unknown ». Sur nos données, tout produit sans catégorie
-    a aussi un food_groups_tag_1 NULL (équivalent du rayon unknown), donc la condition sur les
-    catégories suffit.
+    """5. Produits sans catégorie supprimés, comme le demande le TP. Sur nos données ils n'ont pas non plus de rayon,
+    la condition sur les catégories suffit donc.
     """
     categories = df["categories_tags"]
 
-    # NULL ou liste vide (isna() ne voit pas les listes vides)
+    # NULL ou liste vide. isna ne voit pas les listes vides
     empty_list = categories.map(lambda x: hasattr(x, "__len__") and len(x) == 0)
     unclassifiable = (categories.isna() | empty_list).astype(bool)
 
@@ -341,10 +329,8 @@ def drop_unclassifiable(df: pd.DataFrame) -> tuple[pd.DataFrame, RuleReport]:
 
 
 def reconcile_salt_sodium(df: pd.DataFrame) -> tuple[pd.DataFrame, RuleReport]:
-    """6. Sel et sodium : relation exacte sel = sodium × 2,5, avant le bornage (étape 8) : un sel dérivé est borné ensuite.
-
-    1) Écart > 0,1 entre les deux : le sodium est recalculé depuis le sel, qui fait référence.
-    2) Un des deux manquant : il est dérivé de l'autre.
+    """6. Relation exacte sel = sodium × 2,5. En cas d'écart le sel fait référence, et un manquant est dérivé de l'autre.
+    Placée avant le bornage pour qu'une valeur dérivée soit bornée ensuite.
     """
     res = df.copy()
     salt, sodium = res["salt_100g"], res["sodium_100g"]
@@ -366,10 +352,8 @@ def reconcile_salt_sodium(df: pd.DataFrame) -> tuple[pd.DataFrame, RuleReport]:
 
 
 def reconcile_kcal_kj(df: pd.DataFrame) -> tuple[pd.DataFrame, RuleReport]:
-    """7. Unités d'énergie : si kJ / kcal sort de [3,9 ; 4,5], les kcal sont recalculées depuis les kJ.
-
-    Ne touche que les lignes où kcal et kJ sont présentes et strictement positives. Les kcal nulles
-    sont laissées à fix_inconsistent_energy, et les kcal absentes à derive_missing_energy.
+    """7. Si le rapport kJ / kcal sort de 3,9 à 4,5, les kcal sont recalculées depuis les kJ.
+    Les kcal nulles ou absentes sont laissées aux règles 13 et 15.
     """
     res = df.copy()
     kcal, kj = res["energy_kcal_100g"], res["energy_kj_100g"]
@@ -381,7 +365,7 @@ def reconcile_kcal_kj(df: pd.DataFrame) -> tuple[pd.DataFrame, RuleReport]:
     )
 
     new_kcal = (kj / KJ_PER_KCAL).round(1)
-    # Compté seulement si la valeur change (l'arrondi peut laisser un rapport hors plage sur de très petites valeurs)
+    # Compté seulement si la valeur change : l'arrondi peut laisser un rapport hors plage sur de très petites valeurs
     changed = (inconsistent & (new_kcal != kcal)).fillna(False).astype(bool)
 
     res["energy_kcal_100g"] = kcal.mask(changed, new_kcal)
@@ -394,7 +378,7 @@ def reconcile_kcal_kj(df: pd.DataFrame) -> tuple[pd.DataFrame, RuleReport]:
 def neutralize_range(
     df: pd.DataFrame, column: str, low: float, high: float
 ) -> tuple[pd.DataFrame, RuleReport]:
-    """8. Garde-fou : valeurs de `column` hors de [low, high] neutralisées en NA, jamais imputées."""
+    """8. Valeur hors bornes -> NA, jamais remplacée, car on ne peut pas deviner la bonne valeur."""
     res = df.copy()
     values = res[column]
     invalid = values.notna() & ~values.between(low, high)
@@ -403,10 +387,8 @@ def neutralize_range(
 
 
 def neutralize_subpart_above_total(df: pd.DataFrame) -> tuple[pd.DataFrame, RuleReport]:
-    """9. Sous-partie supérieure à son total (+ tolérance de 0,5) -> NA, jamais imputée.
-
-    Sucres > glucides, et saturées > lipides : les sucres sont une sous-partie des glucides,
-    les saturées une sous-partie du fat. Le total reste inchangé.
+    """9. Des sucres au-dessus des glucides, ou des saturées au-dessus des lipides, sont impossibles.
+    La sous-partie devient NA, le total est gardé.
     """
     res = df.copy()
     sugars, carbs = res["sugars_100g"], res["carbohydrates_100g"]
@@ -424,10 +406,8 @@ def neutralize_subpart_above_total(df: pd.DataFrame) -> tuple[pd.DataFrame, Rule
 
 
 def handle_allergens_unknown(df: pd.DataFrame) -> tuple[pd.DataFrame, RuleReport]:
-    """10. Allergènes : NULL, ou chaîne vide sans ingrédients = inconnu (drapeau allergens_missing, chaîne vide -> NA).
-
-    Une chaîne vide avec ingrédients connus veut dire « aucun allergène déclaré » : elle est conservée.
-    Le drapeau est calculé avant l'effacement des chaînes vides.
+    """10. Une chaîne vide sans ingrédients veut dire inconnu, avec ingrédients elle veut dire aucun allergène déclaré.
+    Le drapeau allergens_missing est calculé avant l'effacement des chaînes vides.
     """
     res = df.copy()
     allergens = res["allergens"].astype("string")
@@ -452,7 +432,7 @@ def missing_strategy(
     res = df.copy()
     for column in columns:
         flag_name = f"{column}_missing"
-        # Un drapeau déjà posé est gardé : une règle suivante a pu remplir la valeur (idempotence)
+        # Un drapeau déjà posé est gardé : une règle suivante a pu remplir la valeur. C'est l'idempotence
         if flag_name in res.columns:
             previous = res[flag_name].fillna(False).astype(bool)
         else:
@@ -462,10 +442,8 @@ def missing_strategy(
 
 
 def fill_saturated_zero_if_low_fat(df: pd.DataFrame) -> tuple[pd.DataFrame, RuleReport]:
-    """12. Saturées manquantes = 0 si fat < 0,5 g : déduction exacte (les saturées sont une sous-partie du fat).
-
-    Le drapeau saturated_fat_100g_missing, posé à l'étape 11, garde la trace du manque d'origine.
-    Les saturées neutralisées aux étapes 8 et 9 sont aussi concernées : fat < 0,5 g borne les saturées.
+    """12. Saturées manquantes = 0 si les lipides sont sous 0,5 g, car elles en sont une sous-partie.
+    Le drapeau de la règle 11 garde la trace du manque d'origine.
     """
     res = df.copy()
     sat, fat = res["saturated_fat_100g"], res["fat_100g"]
@@ -475,18 +453,10 @@ def fill_saturated_zero_if_low_fat(df: pd.DataFrame) -> tuple[pd.DataFrame, Rule
 
 
 def fix_inconsistent_energy(df: pd.DataFrame) -> tuple[pd.DataFrame, RuleReport]:
-    """13. Énergie incohérente avec le calcul 4/4/9 : recalcul, kJ réalignés ; recalcul impossible -> kcal et kJ en NA.
-
-    1) Énergie nulle alors qu'un macronutriment est positif.
-    2) Énergie non nulle à plus de 50 % du calcul 4/4/9 (calcul >= 50 kcal).
-    Les kcal absentes sont contrôlées via les kJ (voir _effective_kcal), sinon la règle se déclencherait
-    à la seconde passe sur des kcal dérivées par la règle 15.
-    Exception : boissons alcoolisées, laissées intactes. Une valeur déclarée est remplacée par une
-    approximation (Atwater ignore fibres et polyols), ce que le TP demande ; si le calcul est impossible
-    (macronutriment manquant, calcul hors de [0, 900]), les kcal et les kJ deviennent NA ; les kcal pourront être redérivées
-    plus tard par derive_missing_energy, à partir des macronutriments seulement.
-    Une ligne n'est comptée que si une valeur change vraiment : avec une énergie à 0 et des macronutriments
-    minuscules, le 4/4/9 arrondi redonne 0,0, rien ne change et la seconde passe ne touche rien.
+    """13. énergie nulle avec des macronutriments, ou à plus de 50 % du 4/4/9 : recalculée par le 4/4/9.
+    
+    Si le calcul est impossible, kcal et kJ passent à NA.
+    Une ligne n'est comptée que si sa valeur change, pour qu'une seconde passe ne touche rien.
     """
     res = df.copy()
     carbs, proteins, fat = res["carbohydrates_100g"], res["proteins_100g"], res["fat_100g"]
@@ -511,7 +481,7 @@ def fix_inconsistent_energy(df: pd.DataFrame) -> tuple[pd.DataFrame, RuleReport]
     _recompute_energy(res, deviation_fix)
     _invalidate_energy(res, deviation_invalid)
 
-    # Compté seulement si une valeur change : énergie à 0 et macros minuscules, le 4/4/9 redonne 0,0 (idempotence)
+    # Compté seulement si une valeur change : énergie à 0 et macros minuscules, le 4/4/9 redonne 0,0. C'est l'idempotence
     changed = _changed(df["energy_kcal_100g"], res["energy_kcal_100g"]) | _changed(
         df["energy_kj_100g"], res["energy_kj_100g"]
     )
@@ -525,10 +495,8 @@ def fix_inconsistent_energy(df: pd.DataFrame) -> tuple[pd.DataFrame, RuleReport]
 def drop_rows_without_key_nutrient(
     df: pd.DataFrame, columns: list[str] = KEY_NUTRIENTS
 ) -> tuple[pd.DataFrame, RuleReport]:
-    """14. Supprime les lignes dont toutes les composantes du score sont manquantes.
-
-    Placée après fix_inconsistent_energy, qui peut invalider les dernières valeurs d'une ligne (idempotence),
-    et avant derive_missing_energy, qui ne doit pas faire revivre une ligne sans nutriment clé.
+    """14. Supprime les lignes sans aucune composante du score. Placée après la règle 13, qui peut effacer
+    les dernières valeurs d'une ligne, et avant la règle 15, qui ne doit pas faire revivre une telle ligne.
     """
     mask = df[columns].isna().all(axis=1)
     res = df.loc[~mask].reset_index(drop=True)
@@ -539,10 +507,8 @@ def drop_rows_without_key_nutrient(
 
 
 def derive_missing_energy(df: pd.DataFrame) -> tuple[pd.DataFrame, RuleReport]:
-    """15. Kcal manquantes : dérivées des kJ (kJ / 4,184, exact), sinon du 4/4/9 (approximation) ; le reste est signalé.
-
-    Le 4/4/9 n'est utilisé que si les trois macronutriments sont présents. Le drapeau energy_kcal_100g_missing
-    veut dire « manquante après dérivation » ; la médiane par groupe est appliquée plus tard, dans le pipeline ML.
+    """15. Kcal manquantes dérivées des kJ, valeur exacte, sinon du 4/4/9, approximation.
+    Ce qui reste manquant est signalé, la médiane est appliquée plus tard dans le pipeline ML.
     """
     res = df.copy()
     kcal, kj = res["energy_kcal_100g"], res["energy_kj_100g"]
@@ -563,29 +529,43 @@ def derive_missing_energy(df: pd.DataFrame) -> tuple[pd.DataFrame, RuleReport]:
     )
 
 
-def clean(df: pd.DataFrame) -> tuple[pd.DataFrame, list[RuleReport]]:
-    """Enchaîne les règles dans l'ordre numéroté ; renvoie le DataFrame nettoyé et les comptes rendus."""
-    reports: list[RuleReport] = []
+# Règles 1 à 7, avant le bornage
+RULES_BEFORE_RANGES = [
+    type_columns,
+    normalize_texts,
+    enforce_unique_code,
+    normalize_grade,
+    drop_unclassifiable,
+    reconcile_salt_sodium,
+    reconcile_kcal_kj,
+]
 
-    def run(rule, *args):
-        nonlocal df
-        df, report = rule(df, *args)
+# Règles 9 à 15, après le bornage
+RULES_AFTER_RANGES = [
+    neutralize_subpart_above_total,
+    handle_allergens_unknown,
+    missing_strategy,
+    fill_saturated_zero_if_low_fat,
+    fix_inconsistent_energy,
+    drop_rows_without_key_nutrient,
+    derive_missing_energy,
+]
+
+
+def clean(df: pd.DataFrame) -> tuple[pd.DataFrame, list[RuleReport]]:
+    """Le bornage est à part car il prend une colonne et ses bornes en plus du DataFrame."""
+    reports = []
+
+    for rule in RULES_BEFORE_RANGES:
+        df, report = rule(df)
         reports.append(report)
 
-    run(type_columns)
-    run(normalize_texts)
-    run(enforce_unique_code)
-    run(normalize_grade)
-    run(drop_unclassifiable)
-    run(reconcile_salt_sodium)
-    run(reconcile_kcal_kj)
     for column, (low, high) in RANGES.items():
-        run(neutralize_range, column, low, high)
-    run(neutralize_subpart_above_total)
-    run(handle_allergens_unknown)
-    run(missing_strategy)
-    run(fill_saturated_zero_if_low_fat)
-    run(fix_inconsistent_energy)
-    run(drop_rows_without_key_nutrient)
-    run(derive_missing_energy)
+        df, report = neutralize_range(df, column, low, high)
+        reports.append(report)
+
+    for rule in RULES_AFTER_RANGES:
+        df, report = rule(df)
+        reports.append(report)
+
     return df, reports
