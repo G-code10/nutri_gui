@@ -62,3 +62,13 @@ python -m pytest -q -rs
 
 Les tests qui utilisent la base lisent TEST_DATABASE_URL (dans db.env) et visent une base de test, jamais la vraie. Le conteneur PostgreSQL doit être lancé.
 Les tests sur données réelles sont ignorés si data/raw/sample_raw.parquet est absent(voir 2)
+
+#### 6- Voir les résultats des modèles
+
+Les réglages et les métriques des quatre modèles de l'ADR-001 sont enregistrés dans mlflow/mlflow.db. Pour les afficher sans rien réentraîner :
+
+```bash
+docker compose up -d mlflow
+```
+
+Puis ouvrir http://localhost:5000 (le port se change avec MLFLOW_PORT). Pour refaire les mesures, lancer `python -m scripts.log_models_mlflow` : le script réentraîne les quatre modèles, ce qui prend plusieurs minutes.

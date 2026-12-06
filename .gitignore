@@ -9,3 +9,6 @@ db.env
 # /notesbooks/christian
 # /notesbooks/guillaume
 # /notesbooks/jeremy
+# MLflow : la base mlflow/mlflow.db est commitée, pas les artefacts
+mlruns/
+mlartifacts/
