@@ -6,7 +6,7 @@ sans jamais voir le pli de validation.
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Sequence
+from collections.abc import Sequence
 
 import pandas as pd
 from sklearn.base import BaseEstimator
@@ -62,14 +62,6 @@ def build_pipeline(model: BaseEstimator, min_frequency: float = MIN_FREQUENCY) -
     return Pipeline([("preprocessor", build_preprocessor(min_frequency)), ("model", model)])
 
 
-def _column_transformers(estimator: BaseEstimator) -> Iterator[ColumnTransformer]:
-    """Tous les ColumnTransformer de "estimator", à n'importe quelle profondeur de pipelines imbriqués."""
-    if isinstance(estimator, ColumnTransformer):
-        yield estimator
-    for _, step in getattr(estimator, "steps", []):
-        yield from _column_transformers(step)
-
-
 def _read_columns(column_transformer: ColumnTransformer) -> set[str]:
     """Noms des colonnes lues par un ColumnTransformer."""
     read = set()
@@ -87,7 +79,8 @@ def check_no_leak(pipeline: BaseEstimator, X: pd.DataFrame, forbidden: frozenset
     if in_data:
         raise ValueError(f"Colonne interdite dans les données d'entrée : {sorted(in_data)}")
 
-    column_transformers = list(_column_transformers(pipeline))
+    # get_params() liste toutes les étapes du pipeline, même imbriquées : on garde les ColumnTransformer
+    column_transformers = [step for step in pipeline.get_params().values() if isinstance(step, ColumnTransformer)]
     if not column_transformers:
         raise ValueError("Aucun ColumnTransformer dans le pipeline : colonnes lues impossibles à vérifier")
     in_pipeline = forbidden & set().union(*(_read_columns(ct) for ct in column_transformers))
