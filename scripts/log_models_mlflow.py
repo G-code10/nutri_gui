@@ -16,7 +16,14 @@ from sklearn.ensemble import HistGradientBoostingClassifier, RandomForestClassif
 from xgboost import XGBClassifier
 
 from src import config
-from src.ml.evaluation import evaluate_model, evaluate_on_test, fingerprint, make_cv
+from src.ml.evaluation import (
+    evaluate_model,
+    evaluate_on_test,
+    fingerprint,
+    make_cv,
+    model_size_mb,
+    single_call_latency_ms,
+)
 from src.ml.features import encode_target, features_and_target, load_features, split_train_test
 from src.ml.modeling import RANDOM_STATE, TUNED_PARAMS, build_pipeline
 from src.storage.export_features import EXPORT_PREFIX
@@ -53,7 +60,7 @@ def main() -> None:
 
     for name, model in MODELS.items():
         cv_summary, _ = evaluate_model(build_pipeline(model), X_train, y_train_codes, cv, train_fingerprints)
-        test_summary, _, _ = evaluate_on_test(
+        test_summary, _, fitted = evaluate_on_test(
             build_pipeline(model), X_train, y_train_codes, X_test, y_test_codes, train_fingerprints
         )
         with mlflow.start_run(run_name=name):
@@ -61,6 +68,8 @@ def main() -> None:
             mlflow.log_param("export", export_path.name)
             mlflow.log_metrics({f"cv_{key}": value for key, value in cv_summary.items()})
             mlflow.log_metrics({f"test_{key}": value for key, value in test_summary.items()})
+            mlflow.log_metric("model_size_mb", model_size_mb(fitted))
+            mlflow.log_metric("single_call_latency_ms", single_call_latency_ms(fitted, X_test))
         print(f"{name} : enregistré")
 
 

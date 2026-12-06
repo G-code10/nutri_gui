@@ -7,8 +7,11 @@ par mémoire. La mesure "without_twin" donne la capacité de généralisation r�
 
 from __future__ import annotations
 
+import tempfile
 import time
+from pathlib import Path
 
+import joblib
 import numpy as np
 import pandas as pd
 from sklearn.base import BaseEstimator, clone
@@ -19,6 +22,7 @@ from src.ml.features import FEATURES
 from src.ml.modeling import RANDOM_STATE
 
 N_SPLITS = 5
+N_SINGLE_CALLS = 100   # appels unitaires pour la latence, comme un produit envoyé seul à l'API
 
 # Un seul dictionnaire de métriques partagé par tous les modèles, de la forme nom -> fonction de y_true et y_pred
 METRICS = {
@@ -122,3 +126,21 @@ def evaluate_on_test(
     summary |= _score(y_test, y_pred)
     summary |= {f"{name}_without_twin": value for name, value in _score(y_test[~has_twin], y_pred[~has_twin]).items()}
     return summary, pd.Series(y_pred, index=y_test.index, name=y_test.name), model
+
+def model_size_mb(pipeline: BaseEstimator) -> float:
+    """Taille en Mo du pipeline complet sérialisé par joblib, donc de ce que l'API devra charger."""
+    with tempfile.TemporaryDirectory() as tmp_dir:   # dossier hors du dépôt, supprimé à la sortie du bloc
+        path = Path(tmp_dir) / "pipeline.joblib"
+        joblib.dump(pipeline, path)
+        return path.stat().st_size / 1e6
+
+
+def single_call_latency_ms(pipeline: BaseEstimator, X: pd.DataFrame) -> float:
+    """Médiane en ms de la prédiction d'un seul produit, comme une requête de l'API, sur un pipeline déjà ajusté."""
+    one_product = X.iloc[[0]]
+    durations = []
+    for _ in range(N_SINGLE_CALLS):
+        start = time.perf_counter()
+        pipeline.predict(one_product)
+        durations.append(time.perf_counter() - start)
+    return float(np.median(durations)) * 1e3
