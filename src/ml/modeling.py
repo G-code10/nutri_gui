@@ -45,7 +45,7 @@ def _derived_feature_names(transformer: FunctionTransformer, input_names: Sequen
 def build_preprocessor(min_frequency: float = MIN_FREQUENCY) -> Pipeline:
     """Préparation commune, neuve à chaque appel : features dérivées, puis traitement par type de colonne."""
     numeric = Pipeline([
-        ("imputer", SimpleImputer(strategy="median", add_indicator=True)),   # médiane + colonne 0/1 « était manquante »
+        ("imputer", SimpleImputer(strategy="median", add_indicator=True)),   # médiane, plus une colonne 0/1 "était manquante"
         ("scaler", StandardScaler()),
     ])
     categorical = OneHotEncoder(handle_unknown="ignore", min_frequency=min_frequency, sparse_output=False)
@@ -58,7 +58,10 @@ def build_preprocessor(min_frequency: float = MIN_FREQUENCY) -> Pipeline:
 
 
 def build_pipeline(model: BaseEstimator, min_frequency: float = MIN_FREQUENCY) -> Pipeline:
-    """Préparation commune suivie de "model". Les réglages du modèle se changent par set_params avec le préfixe model__."""
+    """Préparation commune suivie de "model".
+
+    Les réglages du modèle se changent par set_params avec le préfixe model__.
+    """
     return Pipeline([("preprocessor", build_preprocessor(min_frequency)), ("model", model)])
 
 
