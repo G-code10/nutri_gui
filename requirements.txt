@@ -10,6 +10,8 @@ psutil==7.2.2            # mesure de la mémoire (benchmark)
 scikit-learn==1.9.1      # split train/test, modèles, validation croisée, métriques
 openai==3.46.0           # appels aux LLM au format OpenAI Ollama local|API web
 pillow==12.3.0           # ouverture, rotation, redimensionnement et ré-encodage des photos avant envoi au modèle
+xgboost==3.4.1           # booster comparé dans l'ADR-001 (scripts/log_models_mlflow.py)
+mlflow==3.18.0           # suivi des entraînements (paramètres, métriques, modèles sauvegardés) et traces de l'assistant, en local
 langchain==1.5.2         # agent conversationnel : outils (@tool) et boucle de l'agent (create_agent)
 langchain-openai==1.8.5  # modèle de chat LangChain au format OpenAI Ollama local|API web
 langgraph==1.2.24        # mémoire courte de l'agent

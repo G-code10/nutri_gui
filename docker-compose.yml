@@ -9,5 +9,15 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
 
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:v3.18.0       # même version que requirements.txt
+    container_name: mlflow
+    restart: unless-stopped
+    command: mlflow server --host 0.0.0.0 --port 5000 --backend-store-uri sqlite:////mlflow/mlflow.db
+    ports:
+      - "${MLFLOW_PORT:-5000}:5000"
+    volumes:
+      - ./mlflow:/mlflow                       # dossier du dépôt : la base SQLite reste commitable
+
 volumes:
   postgres_data:

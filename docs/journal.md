@@ -441,3 +441,47 @@ Agent minimal (create_agent, ChatOpenAI branché sur qwen3:8b dans Ollama, un ou
 - Phrase pour l'oral : "Je ne garde un drapeau que s'il conserve une information qu'on perdrait sans lui, parce que la valeur est remplie ou effacée ensuite. Un drapeau qui vaut exactement IS NULL ne dit rien de plus que la colonne."
 - À faire, remplace la commande notée plus haut : relancer tout le pipeline avec "python -m nutriscope.pipeline all --docs", pour que le nettoyé, la base, le Parquet et l'export repartent tous du nouveau nettoyage. Cette commande régénère aussi "rapport_nettoyage.md" et "controle.md". La règle 11 y affichera "flags_set = 1", et non 11.
 - Décision : la relance "all --docs" attend la fin des refactors des autres fichiers, "pipeline.py" et "modeling.py". Une seule relance à la fin, au lieu d'une par refactor. D'ici là, les rapports de "docs/data/" décrivent l'ancien nettoyage.
+
+# 06/12/2026 - Revue de src/ml et de check_no_leak
+
+### Décisions
+
+- check_no_leak lève une ValueError dès qu'une colonne interdite est dans les données d'entrée, même si le pipeline ne la lit pas. C'est voulu, parce qu'une colonne comme nutriscore_score donnerait la réponse au modèle et ferait monter le F1 vers 0,994 sans que le modèle ait appris quoi que ce soit.
+- Le contrôle porte aussi sur le pipeline construit, pas seulement sur la liste FEATURES, parce que les deux peuvent diverger si on ajoute une colonne dans le pipeline sans passer par la liste.
+
+### À reprendre
+
+- Limite du garde-fou : une colonne ajoutée ailleurs que par nom dans un ColumnTransformer, par exemple dans add_derived_features, ne serait pas vue. Le contrôle sur X couvre le cas principal.
+- Complexité : _column_transformers est récursive et difficile à défendre à l'oral. Piste : lire directement les étapes du pipeline, dont la structure est fixe, puis faire relire la réécriture.
+
+# 06/12/2026 - TP 15 Boosting, réglage et ADR du modèle
+
+### Synthèse
+
+HistGradientBoosting réglé avec Optuna retenu : 0,9548 de F1 macro sur le test, contre 0,9326 pour XGBoost par défaut. Détail de la décision dans docs/decisions/ADR-001-modele-nutriscore.md.
+
+### Décisions
+
+- Point de contrôle 1 validé : les modèles du TP 14 réentraînés retrouvent leurs chiffres à 0,0002 près, la préparation n'a pas bougé.
+- HistGradientBoosting choisi pour le réglage, parce qu'il est le plus rapide des boosters et qu'il a un arrêt précoce intégré. XGBoost était meilleur par défaut, mais trop lent à régler.
+- Critère de la recherche Optuna : F1 macro sans jumeau sur 3 plis, pour récompenser la généralisation et non la mémorisation.
+- Gain du réglage sur 5 plis : de 0,9203 à 0,9501 de F1 macro, soit 0,030, plus de deux fois l'écart-type des plis.
+- Test regardé une seule fois pour les 6 modèles, écart maximal entre validation croisée et test de 0,0055.
+
+### Constats
+
+- Budget Optuna dépassé : 21,5 min annoncées 15, garde-fou de 20 min atteint après 12 essais. Le train est 15 fois plus gros que l'échantillon de l'énoncé et les arbres réglés sont plus grands.
+- Sur le test, 3,8 % d'erreurs dont 81,6 % à un seul cran. Le grade b est le plus difficile, avec un rappel de 0,91.
+- Le rayon boissons est le plus mal prédit, avec 0,78 de F1 macro. Le rayon boissons alcoolisées n'a que 7 produits.
+- Sur 5 produits diagnostiqués, 2 sont des limites du modèle près d'un seuil et 3 viennent d'une règle métier absente, pour les boissons, le fromage et les matières grasses.
+- Les commentaires du notebook ont été recontrôlés contre les sorties des cellules et 5 d'entre eux corrigés.
+
+### À reprendre
+
+- Écrire la note de limites : docs/ml/limites_nutriscore.md.
+- Exclure les boissons alcoolisées au prochain export.
+- Tester des features dédiées : boisson, fromage, énergie provenant des saturés.
+- catboost n'est pas installé, il n'a donc pas été comparé.
+- Cellules 4 et 22 du notebook : le replace de la virgule touche aussi la virgule de la phrase.
+- Cellule 42 : vérifier le 153 kJ sur la fiche Open Food Facts.
+- Les temps de la cellule de l'ADR changent à chaque exécution, les chiffres de l'ADR sont ceux de la dernière sortie.
