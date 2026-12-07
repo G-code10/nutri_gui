@@ -385,3 +385,17 @@ Agent minimal (create_agent, ChatOpenAI branché sur qwen3:8b dans Ollama, un ou
 - DuckDB sur le Parquet nettoyé : environ 22 ms, parce qu'il parcourt le fichier faute d'index. PostgreSQL trouve la ligne par l'index de la clé primaire. Cela confirme le choix de PostgreSQL pour lire une fiche.
 - Piste pour "src/api/" : garder les connexions ouvertes avec un pool (psycopg_pool), à justifier comme nouvelle dépendance. La latence de l'assistant n'est pas encore mesurable (placeholder), ce sera la route lente en production.
 - Phrase pour l'oral : « J'ai mesuré qu'une lecture par code prend environ 1 ms dans PostgreSQL, mais que l'ouverture de la connexion en coûte plus de 20. C'est la connexion qu'il faut optimiser, pas la requête. »
+
+### TP 21 : "substituer" en placeholder (07/12)
+
+- Le TP 16, qui doit fournir la substitution, n'est pas encore fait. L'outil "substituer" sera donc un placeholder dans l'agent du TP 21.
+- Il garde la signature et la forme de résultat prévues, et rend un statut explicite "non disponible" au lieu d'une fausse proposition. L'agent peut ainsi dire qu'il ne sait pas encore proposer mieux, sans rien inventer.
+- Le scénario "propose mieux" sera rejoué quand le TP 16 sera fait.
+- Phrase pour l'oral : "J'ai branché la substitution sous forme de placeholder pour construire et tester l'agent sans attendre le TP 16. Il renvoie un statut clair, l'agent n'invente donc pas de produit."
+
+### TP 21 : produit ambigu (07/12)
+
+- Quand "search_product" rend le statut "ambigu", l'agent montre les produits trouvés et demande à l'utilisateur lequel il veut. Il ne choisit pas à sa place.
+- Il signale aussi le total, car seuls les premiers résultats sont rendus, par exemple 3 sur 19 pour "comte AOP 6 mois".
+- Consigne à écrire dans le prompt système de l'agent.
+- Phrase pour l'oral : "Quand plusieurs produits correspondent, l'assistant les propose et demande de préciser. Choisir au hasard donnerait une réponse juste sur le mauvais produit."
