@@ -516,3 +516,9 @@ HistGradientBoosting réglé avec Optuna retenu : 0,9548 de F1 macro sur le test
 - Fait le 07/12 : "predict_grade" lève ValueError si l'un des 7 nutriments obligatoires est absent ou vaut None, avec deux tests. Raison concrète : le règlement INCO impose ces 7 valeurs sur l'étiquette, mais un scan peut échouer, une photo floue ou le mauvais côté de l'emballage. L'application pourra demander de reprendre la photo au lieu d'afficher une note inventée.
 - "J'écris "is None" et pas "not", parce que 0 g de sucre est une vraie valeur et ne doit pas être confondu avec une valeur absente."
 - Le script sera lancé depuis la machine personnelle : celle de la formation n'a pas le même "food.parquet" ni le même export de features. Vérifier que l'export est bien celui de l'ADR-001, 459 558 produits, sinon les chiffres du run ne correspondront plus à l'ADR.
+
+### Ordre des opérations avant de commiter le modèle (07/12)
+
+- Le modèle sauvegardé dépend de l'export. Deux étapes en attente vont produire un nouvel export, avec d'autres produits et un autre split : la décision sur les codes-barres hors norme et la relance "python -m nutriscope.pipeline all --docs".
+- Ordre retenu : décider pour les codes-barres, relancer le pipeline, nouvel export, puis "python -m scripts.log_models_mlflow" avec les réglages Optuna déjà trouvés, sans refaire la recherche. Mettre à jour les chiffres de l'ADR-001, et seulement ensuite commiter "models/nutriscore_hgb.joblib".
+- D'ici là, le script peut être lancé pour vérifier que tout fonctionne, mais le fichier n'est pas commité. Raison : chaque version d'un fichier de 27 Mo reste dans l'historique Git, et un modèle commité trop tôt ne correspondrait plus à l'ADR.
