@@ -485,3 +485,20 @@ HistGradientBoosting réglé avec Optuna retenu : 0,9548 de F1 macro sur le test
 - Cellules 4 et 22 du notebook : le replace de la virgule touche aussi la virgule de la phrase.
 - Cellule 42 : vérifier le 153 kJ sur la fiche Open Food Facts.
 - Les temps de la cellule de l'ADR changent à chaque exécution, les chiffres de l'ADR sont ceux de la dernière sortie.
+
+# 07/12/2026 - TP 16 Segmentation et substitution, préparation
+
+### Constats
+
+- La règle "bio d'abord" du moteur de substitution a besoin de "labels_tags". Cette colonne existe dans la source "data/food.parquet", sous le même nom et déjà sous forme de liste. Elle n'est pas dans "SELECT_SQL" de "src/extract.py", donc aucun parquet en aval ne l'a.
+- Environ 145 000 produits vendus en France portent une étiquette bio dans la source, sur 1,25 million.
+- "src/substitution.py" et "tests/test_substitution.py" ne sont pas fournis, ils seront à écrire.
+
+### Décisions
+
+- Ajouter "labels_tags" au pipeline plutôt que de le joindre seulement dans le notebook, parce que "suggest_substitutes" servira à l'API du TP 23 et devra trouver l'information dans les données du projet.
+- Fichiers à reprendre : "SELECT_SQL" et "COLUMNS" dans "extract.py", "schema.py", "convert_parquet.py" et leurs tests, puis relancer le pipeline.
+- Profiter de cette reprise pour exclure les boissons alcoolisées, comme prévu au TP 15.
+- Les boissons alcoolisées seront exclues dès "convert_parquet.py", pour qu'elles disparaissent de tous les parquets en aval, export du modèle compris. Le filtre réutilisera la constante "ALCOHOL_GROUP" de "src/cleaning.py" au lieu de réécrire le texte du tag.
+- Les boissons alcoolisées restent dans PostgreSQL. Si un utilisateur scanne une bouteille, l'API pourra répondre que le produit n'est pas concerné par le Nutri-Score, au lieu de répondre qu'il n'existe pas. Elles ne sortent qu'à partir des parquets, qui servent au modèle et à la substitution.
+- Chiffres du nettoyage du 16/11 : 4 779 boissons alcoolisées, dont 4 716 marquées "grade_not_applicable" et 52 avec une note, sans doute des erreurs de saisie.
