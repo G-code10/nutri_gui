@@ -485,3 +485,34 @@ HistGradientBoosting réglé avec Optuna retenu : 0,9548 de F1 macro sur le test
 - Cellules 4 et 22 du notebook : le replace de la virgule touche aussi la virgule de la phrase.
 - Cellule 42 : vérifier le 153 kJ sur la fiche Open Food Facts.
 - Les temps de la cellule de l'ADR changent à chaque exécution, les chiffres de l'ADR sont ceux de la dernière sortie.
+
+# 07/12/2026 - Sauvegarde du modèle retenu et prédiction d'un produit
+
+### Décisions
+
+- Le HistGradientBoosting réglé est sauvegardé avec joblib dans "models/nutriscore_hgb.joblib", un chemin fixe versionné dans Git. MLflow garde les réglages et les métriques, et note le chemin du fichier dans le run du modèle retenu.
+- Option écartée : sauvegarder le modèle dans MLflow avec "mlflow.sklearn.log_model". L'API aurait dû retrouver l'identifiant du run et dépendre de MLflow. Le script supprime aussi "mlflow.db" à chaque lancement, sans supprimer les artefacts.
+- Seul le modèle retenu est sauvegardé. Ses 27 Mo restent sous la limite de 50 Mo du TP 15, la forêt aléatoire en ferait 883.
+- Le modèle sauvegardé est celui entraîné sur le train seul, c'est exactement celui dont l'ADR-001 donne les chiffres.
+- "src/ml/predict.py" : "load_model" charge le fichier une seule fois, "predict_grade" prend un produit en dictionnaire et renvoie une lettre. Une feature absente devient une valeur manquante, remplacée par la médiane du train dans le pipeline.
+- Doublon de "mlflow" retiré de "requirements.txt", "xgboost" ajouté au tableau de la stack dans CLAUDE.md.
+
+### À reprendre
+
+- Lancer "python -m scripts.log_models_mlflow" pour produire le fichier, vérifier sa taille et le commiter.
+
+### Phrases pour l'oral
+
+- "Je sauvegarde tout le pipeline, préparation comprise, pour que les données soient transformées de la même façon à l'entraînement et en production."
+- "Le modèle est un fichier joblib à un chemin fixe, que l'API charge une fois au démarrage. MLflow note ce chemin dans le run, ce qui me permet de dire avec quels réglages et quelles données il a été obtenu."
+- "joblib repose sur pickle, qui peut exécuter du code au chargement. Je ne charge que mes propres modèles, avec la version de scikit-learn figée dans requirements.txt."
+- "La médiane est apprise sur le train seulement, mais appliquée à toutes les données, y compris en production. L'indicateur de manquant garde l'information que la valeur était absente."
+- "Je n'apprends la médiane que sur le train, sinon les valeurs du test participeraient à la préparation et mon score de test serait trop optimiste. C'est une fuite de données."
+- "Je ne prédis que pour les produits qui remplissent les mêmes conditions que mes données d'entraînement. Les 7 nutriments obligatoires n'ont jamais manqué dans le train, donc je refuse de prédire s'il en manque un, plutôt que de renvoyer une note inventée."
+
+### À reprendre, suite
+
+- "predict_grade" accepte un produit sans l'un des 7 nutriments obligatoires et le remplace par la médiane, sans indicateur, puisque ces colonnes ne manquent jamais dans le train. À corriger : lever ValueError si l'un d'eux manque, avec un test.
+- Fait le 07/12 : "predict_grade" lève ValueError si l'un des 7 nutriments obligatoires est absent ou vaut None, avec deux tests. Raison concrète : le règlement INCO impose ces 7 valeurs sur l'étiquette, mais un scan peut échouer, une photo floue ou le mauvais côté de l'emballage. L'application pourra demander de reprendre la photo au lieu d'afficher une note inventée.
+- "J'écris "is None" et pas "not", parce que 0 g de sucre est une vraie valeur et ne doit pas être confondu avec une valeur absente."
+- Le script sera lancé depuis la machine personnelle : celle de la formation n'a pas le même "food.parquet" ni le même export de features. Vérifier que l'export est bien celui de l'ADR-001, 459 558 produits, sinon les chiffres du run ne correspondront plus à l'ADR.

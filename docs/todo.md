@@ -42,7 +42,9 @@ Tâches en cours, reprises des parties "À reprendre" du journal le 26/11/2026 e
 
 ## ML (bloc 3)
 
-- [ ] Entraînement final et sauvegarde du modèle avec MLflow, et une fonction de prédiction pour un seul produit (rien dans "src/ml/" pour l'instant). (23/11)
+- [x] Sauvegarde du modèle retenu et fonction de prédiction pour un seul produit. (23/11, fait le 07/12)
+    - Choix : joblib dans "models/nutriscore_hgb.joblib", chemin noté dans le run MLflow. Code dans "scripts/log_models_mlflow.py" et "src/ml/predict.py", tests dans "tests/test_predict.py".
+- [ ] Lancer "python -m scripts.log_models_mlflow" pour produire "models/nutriscore_hgb.joblib", vérifier sa taille, puis le commiter. Le script recrée "mlflow/mlflow.db". (07/12)
 - [ ] Mesurer la baisse du F1 macro quand les colonnes absentes d'une étiquette (nova_group, aisle, aisle2, peut-être fruits-légumes et additifs) sont mises à NaN, sur une validation tirée du train et pas sur le test. (23/11)
 
 ## Nettoyage (bloc 2)
