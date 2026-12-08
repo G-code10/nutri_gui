@@ -3,7 +3,7 @@
 import numpy as np
 import pandas as pd
 
-from src.rag.product_cards import card_columns, clean_value, make_card, write_cards
+from src.rag.product_cards import card_columns, clean_value, make_card, update_cards, write_cards
 
 TEMPLATE = "# {product_name}\nSucres : {sugars_100g} g\nNutri-Score : {nutriscore_grade}"
 
@@ -46,3 +46,27 @@ def test_write_cards_replaces_old_cards(tmp_path):
     assert count == 2
     assert sorted(path.name for path in tmp_path.glob("*.md")) == ["111.md", "222.md"]
     assert "non renseigné" in (tmp_path / "222.md").read_text(encoding="utf-8")
+
+
+def test_update_cards_only_touches_changes(tmp_path):
+    columns = card_columns(TEMPLATE)
+    old = pd.DataFrame({
+        "code": ["111", "222", "333"],
+        "product_name": ["Yaourt", "Pain", "Pomme"],
+        "sugars_100g": [4.0, 2.0, 10.0],
+        "nutriscore_grade": ["a", "b", "a"],
+    })
+    write_cards(old, TEMPLATE, columns, card_dir=tmp_path)
+
+    # 111 inchangé, 222 modifié, 333 disparu, 444 nouveau
+    new = pd.DataFrame({
+        "code": ["111", "222", "444"],
+        "product_name": ["Yaourt", "Pain", "Lentilles"],
+        "sugars_100g": [4.0, 3.5, 1.0],
+        "nutriscore_grade": ["a", "c", "a"],
+    })
+    changes = update_cards(new, TEMPLATE, columns, card_dir=tmp_path)
+
+    assert changes == {"added": ["444"], "modified": ["222"], "removed": ["333"]}
+    assert sorted(path.stem for path in tmp_path.glob("*.md")) == ["111", "222", "444"]
+    assert "Nutri-Score : c" in (tmp_path / "222.md").read_text(encoding="utf-8")

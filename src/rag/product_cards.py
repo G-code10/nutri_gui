@@ -57,6 +57,18 @@ def sample_products(clean_path: Path, columns: list[str], size: int = SAMPLE_SIZ
     return duckdb.sql(query).df()
 
 
+# Catalogue entier, à utiliser à la place de sample_products quand on voudra indexer tous les produits.
+# Mesurer d'abord la durée de vectorisation sur l'échantillon : environ 30 s pour 1000 fiches dans le notebook.
+# def all_products(clean_path: Path, columns: list[str]) -> pd.DataFrame:
+#     """Tous les produits qui ont un nom et un Nutri-Score, sans tirage."""
+#     query = f"""
+#         SELECT code, {", ".join(columns)}
+#         FROM '{clean_path.as_posix()}'
+#         WHERE product_name IS NOT NULL AND nutriscore_grade IS NOT NULL
+#     """
+#     return duckdb.sql(query).df()
+
+
 def write_cards(products: pd.DataFrame, template: str, columns: list[str], card_dir: Path = CARD_DIR) -> int:
     """Écrit une fiche par produit, nommée par son code-barres, après avoir vidé le dossier."""
     # On vide le dossier : il doit contenir exactement l'échantillon, pas les fiches d'un tirage précédent
@@ -70,11 +82,39 @@ def write_cards(products: pd.DataFrame, template: str, columns: list[str], card_
     return len(products)
 
 
+def update_cards(products: pd.DataFrame, template: str, columns: list[str], card_dir: Path = CARD_DIR) -> dict:
+    """Mise à jour : ne réécrit que les fiches nouvelles ou modifiées, et supprime celles des produits disparus."""
+    card_dir.mkdir(parents=True, exist_ok=True)
+    existing_codes = set()
+    for card_path in card_dir.glob("*.md"):
+        existing_codes.add(card_path.stem)
+
+    changes = {"added": [], "modified": [], "removed": []}
+    new_codes = set()
+    for row in products.to_dict("records"):
+        code = row["code"]
+        new_codes.add(code)
+        card_path = card_dir / f"{code}.md"
+        card = make_card(row, template, columns)
+        if code not in existing_codes:
+            card_path.write_text(card, encoding="utf-8")
+            changes["added"].append(code)
+        elif card_path.read_text(encoding="utf-8") != card:   # même produit, valeurs changées
+            card_path.write_text(card, encoding="utf-8")
+            changes["modified"].append(code)
+
+    for code in existing_codes - new_codes:   # fiches dont le produit n'est plus dans le parquet
+        (card_dir / f"{code}.md").unlink()
+        changes["removed"].append(code)
+    return changes
+
+
 def main() -> None:
     template = TEMPLATE_PATH.read_text(encoding="utf-8")
     columns = card_columns(template)
     clean_path = find_input(config.CLEAN_DIR, config.CLEAN_PREFIX, ".parquet")
     products = sample_products(clean_path, columns)
+    # products = all_products(clean_path, columns)   # catalogue entier, voir all_products
     count = write_cards(products, template, columns)
     print(f"{count} fiches écrites dans {CARD_DIR} depuis {clean_path.name}")
 

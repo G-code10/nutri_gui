@@ -575,3 +575,26 @@ HistGradientBoosting réglé avec Optuna retenu : 0,9548 de F1 macro sur le test
 
 - "scripts/log_models_mlflow.py" supprime "mlflow/mlflow.db" à chaque lancement pour repartir d'une base vide. Depuis que les traces de l'assistant vont dans cette base, le script les efface aussi.
 - Perte acceptée : les traces servent à déboguer un échange, pas à être conservées. Le journal JSONL, hors de cette base, garde l'essentiel de chaque échange.
+
+# 08/12/2026 - Le RAG passe dans le code principal (branche feat/rag)
+
+### Découpage de "src/rag/"
+
+- Trois modules, séparés selon le moment où ils tournent. "product_cards.py" écrit les fiches produits quand le parquet nettoyé change. "indexing.py" vectorise le corpus et les fiches dans Chroma quand ils changent. "search.py" rouvre la base et cherche, à chaque question.
+- Un seul module écrit dans la base, "indexing.py". "search.py" ne fait que lire : il rouvre les collections avec "get_collection" et "from_vector_store", sans rien revectoriser. Dans le notebook, relancer la cellule de stockage supprimait et refaisait toute la base.
+- Le modèle d'embeddings est défini une seule fois, dans "indexing.py", et "search.py" l'importe. Avec deux modèles différents, Chroma lève une erreur de dimension, ou pire, rend des résultats faux sans prévenir si les dimensions sont égales.
+- Le modèle est passé en argument à LlamaIndex, et non par la variable globale "Settings", pour que la dépendance soit visible.
+- Les index s'ouvrent une fois au démarrage et sont passés en argument aux fonctions de recherche, comme "load_model" pour le modèle de ML. Ouvrir la base à chaque question coûterait du temps à chaque réponse.
+- Les fiches font foi : "indexing.py" relit les fiches présentes dans le dossier et va chercher leur note dans le parquet.
+- Le score rendu par le connecteur Chroma est exp(-distance). "to_result" le reconvertit en similarité cosinus, l'échelle de toutes les mesures du projet.
+
+### Tests
+
+- Trois fichiers de tests, un par module, comme le reste de "tests/". Sept tests sans Ollama ni base Chroma : fiches, valeurs manquantes, lecture du corpus, conversion du score.
+- La recherche réelle demande Ollama et la base, elle est vérifiée à la main : mêmes scores que dans le notebook.
+
+### Phrases pour l'oral
+
+- "Un seul module écrit dans la base vectorielle, les autres la lisent. La vectorisation se fait une fois, la recherche à chaque question."
+- "Les documents et les questions sont vectorisés par le même modèle, défini à un seul endroit. Sinon, les distances n'ont plus de sens."
+- "Une valeur manquante devient non renseigné dans la fiche, jamais 0, pour que l'assistant ne l'invente pas."

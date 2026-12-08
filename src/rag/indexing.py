@@ -59,15 +59,20 @@ def read_corpus_nodes(corpus_dir: Path = CORPUS_DIR) -> list[TextNode]:
     return nodes
 
 
-def read_card_nodes(clean_path: Path, card_dir: Path = CARD_DIR) -> list[TextNode]:
+def read_card_nodes(clean_path: Path, card_dir: Path = CARD_DIR, codes: list[str] | None = None) -> list[TextNode]:
     """Un noeud par fiche, avec la note en métadonnée pour pouvoir filtrer par Nutri-Score."""
     # Les fiches font foi : on relit dans le parquet les métadonnées des seuls produits qui ont une fiche
     products = pd.read_parquet(clean_path, columns=["code", "nutriscore_grade", "food_groups_tag_1"])
     products = products.set_index("code")
 
+    if codes is None:   # toutes les fiches du dossier
+        codes = []
+        for card_path in sorted(card_dir.glob("*.md")):
+            codes.append(card_path.stem)   # "3017620422003.md" donne "3017620422003"
+
     nodes = []
-    for card_path in sorted(card_dir.glob("*.md")):
-        code = card_path.stem   # "3017620422003.md" donne "3017620422003"
+    for code in codes:
+        card_path = card_dir / f"{code}.md"
         product = products.loc[code]
         node = TextNode(
             id_=f"fiche:{code}",   # id stable : le même produit garde le même id
@@ -95,6 +100,45 @@ def rebuild_collection(client, name: str, nodes: list[TextNode], embed_model: Ol
     storage_context = StorageContext.from_defaults(vector_store=vector_store)
     VectorStoreIndex(nodes, storage_context=storage_context, embed_model=embed_model)   # vectorise et range
     return collection.count()
+
+
+def update_cards_collection(client, clean_path: Path, embed_model: OllamaEmbedding, card_dir: Path = CARD_DIR) -> dict:
+    """Mise à jour : ne revectorise que les fiches nouvelles ou modifiées, au lieu de tout le catalogue."""
+    collection = client.get_collection(CARDS_COLLECTION)
+
+    # Ce qui est dans Chroma : le texte de chaque fiche indexée, repéré par son id
+    stored = collection.get(include=["documents"])
+    stored_texts = {}
+    for node_id, text in zip(stored["ids"], stored["documents"]):
+        stored_texts[node_id] = text
+
+    # Comparaison avec les fiches du dossier, qui font foi
+    changes = {"added": [], "modified": [], "removed": []}
+    card_ids = set()
+    for card_path in card_dir.glob("*.md"):
+        code = card_path.stem
+        node_id = f"fiche:{code}"
+        card_ids.add(node_id)
+        if node_id not in stored_texts:
+            changes["added"].append(code)
+        elif stored_texts[node_id] != card_path.read_text(encoding="utf-8"):
+            changes["modified"].append(code)
+    for node_id in set(stored_texts) - card_ids:
+        changes["removed"].append(node_id.removeprefix("fiche:"))
+
+    index = VectorStoreIndex.from_vector_store(ChromaVectorStore(chroma_collection=collection), embed_model=embed_model)
+
+    # Supprimer d'abord : "add" ignore sans erreur un id qui existe déjà, l'ancien vecteur resterait
+    ids_to_delete = []
+    for code in changes["modified"] + changes["removed"]:
+        ids_to_delete.append(f"fiche:{code}")
+    if ids_to_delete:
+        index.delete_nodes(ids_to_delete)
+
+    codes_to_insert = changes["added"] + changes["modified"]
+    if codes_to_insert:
+        index.insert_nodes(read_card_nodes(clean_path, card_dir, codes_to_insert))
+    return changes
 
 
 def main() -> None:
