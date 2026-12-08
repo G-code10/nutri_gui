@@ -73,3 +73,7 @@ Tâches en cours, reprises des parties "À reprendre" du journal le 26/11/2026 e
 - [ ] Mettre à jour "docs/architecture.md" : il cite encore les anciennes commandes ("python -m src.extract", "src.clean_pipeline") au lieu de "python -m nutriscope.pipeline", un nettoyé non daté, et l'entraînement "À faire, TP 14". (TP 12 et TP 13)
 - [ ] Rédiger une ADR sur les choix d'outils de l'assistant (LangChain, LlamaIndex, Chroma, MLflow). (23/11)
 - [ ] Reporter la justification des nouvelles librairies dans le README, qui n'en cite aucune. (23/11)
+
+## Simplification du code
+
+- [ ] Retirer "from __future__ import annotations" des modules où elle ne sert à rien : "src/ml/evaluation.py", "features.py", "modeling.py", "predict.py", "src/rag/indexing.py", "product_cards.py", "search.py". Le projet exige Python 3.12, où "str | None" fonctionne sans elle. La garder dans "src/utils.py", où l'annotation "pd.Series" en dépend. Sur une branche à part, puis lancer les tests. (08/12)

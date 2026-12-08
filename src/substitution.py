@@ -4,8 +4,6 @@ Placeholder : le moteur viendra avec la segmentation du catalogue. La signature 
 sont déjà celles attendues, pour que l'assistant et l'API n'aient pas à changer ce jour-là.
 """
 
-from __future__ import annotations
-
 
 def suggest_substitutes(code: str, bio: bool = False, limite: int = 3) -> dict:
     """Ne propose aucun produit, pour que l'assistant n'en invente pas."""

@@ -3,8 +3,6 @@
 Une seule fonction pour les deux : le même produit donne la même fiche, quel que soit celui qui la demande.
 """
 
-from __future__ import annotations
-
 from pathlib import Path
 
 import duckdb
