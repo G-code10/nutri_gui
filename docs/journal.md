@@ -399,3 +399,37 @@ Agent minimal (create_agent, ChatOpenAI branché sur qwen3:8b dans Ollama, un ou
 - Il signale aussi le total, car seuls les premiers résultats sont rendus, par exemple 3 sur 19 pour "comte AOP 6 mois".
 - Consigne à écrire dans le prompt système de l'agent.
 - Phrase pour l'oral : "Quand plusieurs produits correspondent, l'assistant les propose et demande de préciser. Choisir au hasard donnerait une réponse juste sur le mauvais produit."
+
+# 07/12/2026 et 08/12/2026 - Agent de l'assistant (TP 21, sections 4 à 6)
+
+### Déclaration des outils (07/12)
+
+- Quatre outils déclarés avec "@tool" : "search_product", "suggest_substitutes" en placeholder, "rag_search_docs" et "rag_search_products". Chaque outil est une petite fonction qui appelle la fonction déjà testée, la logique reste à un seul endroit.
+- Le modèle voit le nom, la docstring et les arguments typés de chaque outil. Les docstrings des outils sont donc écrites pour le modèle : quand utiliser l'outil, comment remplir chaque argument.
+- Un argument mal rempli ne fait pas planter l'outil. Par exemple "A ou B" dans "grade" ne correspond à aucune note et rend une liste vide, et l'agent conclut à tort qu'aucun produit n'existe.
+- Phrase pour l'oral : "Les docstrings de mes outils sont des consignes pour le modèle. C'est en les lisant qu'il choisit l'outil et remplit les arguments."
+
+### Agent, mémoire courte et limite d'étapes (07/12)
+
+- "create_agent" assemble le modèle, les outils et le prompt système. Il rend un graphe LangGraph, "CompiledStateGraph" : une étape modèle, une étape outils, et la liste des messages qui circule entre les deux. L'agent s'arrête quand le modèle répond sans demander d'outil.
+- "InMemorySaver" garde l'historique de chaque "thread_id", en RAM. Recréer l'agent recrée une mémoire vide.
+- "recursion_limit" se passe à l'appel, dans la config, pas à "create_agent". La valeur par défaut de la version installée est 10 007, autant dire aucune protection. Fixée à 10 : un appel d'outil coûte 2 étapes, le scénario le plus long en compte environ 7.
+- Phrase pour l'oral : "La boucle de l'agent est un graphe : le modèle choisit un outil, l'outil s'exécute, le modèle relit. J'ai limité cette boucle à 10 étapes pour qu'un agent qui boucle s'arrête."
+
+### Écarts de l'agent et corrections du prompt (07/12)
+
+- Détail dans les sections 5.3 et 5.4 du notebook.
+- Cellule relancée sans recréer l'agent : l'historique contenait déjà le résultat de "search_product", et l'agent l'a réutilisé sans rappeler l'outil. Ce résultat était ambigu, 157 produits dont 3 biscuits rendus : l'agent a répondu sur la pâte à tartiner avec les valeurs de biscuits, et ajouté des affirmations sans source.
+- Ce cas arrive en vrai : dans l'API, le "thread_id" reste le même toute la conversation, et l'utilisateur peut reposer une question.
+- Prompt corrigé avec des règles d'action plutôt que des interdits. Les règles d'action sont mieux suivies, mais chaque version en fait oublier d'autres : appel du mauvais outil, Nutri-Score "C, D ou E" inventé, adresse de source fausse.
+- Trois hypothèses, non vérifiées : modèle de 8 milliards de paramètres trop petit, consignes contradictoires entre le prompt et la docstring de "rag_search_docs", réponses d'Ollama non reproductibles. Test prévu : chaque scénario lancé 3 fois, décompte des règles respectées dans le journal JSONL.
+- Leçon : toujours vérifier les chiffres de l'agent contre la base. Une réponse bien rédigée peut être fausse.
+- Phrase pour l'oral : "J'ai détecté que l'agent mélangeait des produits en comparant ses chiffres à la base. J'ai corrigé le prompt, puis j'ai formulé des hypothèses sur les écarts restants au lieu de conclure sur un seul essai."
+
+### Journalisation (07/12 et 08/12)
+
+- Journal JSONL dans "data/assistant_log.jsonl" : une ligne par échange avec la question, les outils appelés et leurs arguments, la latence, les tokens, la réponse et l'identifiant de la trace MLflow. Premier essai : 22,8 s et 3 301 tokens en entrée pour une question avec un outil.
+- Traces MLflow avec "mlflow.langchain.autolog()", écriture forcée tout de suite.
+- Décision du 08/12 : les traces vont au serveur MLflow du docker-compose, donc dans la même base que les modèles, "mlflow/mlflow.db", dans l'expérience "nutriscope-assistant". Un serveur MLflow ne lit qu'une base, une base séparée demandait un second service dans le docker-compose, jugé trop complexe.
+- Contrepartie : cette base est commitée et les traces contiennent les conversations entières. Surveiller sa taille et supprimer les traces de test depuis l'interface, jamais le fichier, qui garde aussi les runs des modèles cités par l'ADR-001.
+- Phrase pour l'oral : "Chaque échange laisse une ligne JSONL facile à compter, et une trace MLflow détaillée étape par étape. Les deux sont reliées par l'identifiant de la trace."

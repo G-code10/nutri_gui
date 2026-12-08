@@ -12,13 +12,21 @@ Tâches en cours, reprises des parties "À reprendre" du journal le 26/11/2026 e
 ## Notebook TP 21 (assistant)
 
 - [x] 3.9 : fonctions "rag_search_docs" et "rag_search_products" (avec le filtre sur la note), au format id, score, texte, métadonnées. (26/11)
-- [ ] Sections 4 à 8 : outils, agent avec mémoire courte, journalisation JSONL et MLflow, scénarios, bilan. (26/11)
-- [ ] Corriger l'introduction du notebook : le tableau des outils dit encore "placeholder" pour tous les outils. (26/11)
-- [ ] Section 5 : consigne du prompt système. Si une valeur est "non renseigné", le dire au lieu de l'inventer, et ne jamais donner un chiffre absent de la source. (26/11)
-- [ ] Section 5 : l'agent doit vérifier que les fiches rendues par "rag_search_products" correspondent à la demande (avec un filtre, des résultats hors sujet restent possibles, score environ 0,5). Envisager un seuil de score, à fixer sur des exemples. (26/11)
+- [x] Sections 4 à 6.1 : outils déclarés avec "@tool", agent avec mémoire courte et "recursion_limit", journal JSONL et traces MLflow. (07/12)
+- [ ] Section 6.2 : relire la trace MLflow de l'échange sur la charcuterie et vérifier qu'elle est complète. (07/12)
+- [ ] Sections 7 et 8 : scénarios rejouables et bilan. Plan détaillé dans la dernière cellule du notebook. (07/12)
+- [x] Corriger l'introduction du notebook : le tableau des outils dit encore "placeholder" pour tous les outils. (26/11, fait le 07/12)
+- [x] Section 5 : consigne du prompt système. Si une valeur est "non renseigné", le dire au lieu de l'inventer, et ne jamais donner un chiffre absent de la source. (26/11, fait le 07/12)
+- [ ] Section 5 : l'agent doit vérifier que les fiches rendues par "rag_search_products" correspondent à la demande (avec un filtre, des résultats hors sujet restent possibles, score environ 0,5). Consigne ajoutée au prompt le 07/12. Reste à envisager un seuil de score, à fixer sur des exemples. (26/11)
 - [ ] Section 7 : rejouer les 3 questions du corpus de la 3.8 avec l'agent (outil choisi, source, fidélité : 50 g de poisson, 10 verres par semaine, pas de chiffre inventé pour les produits sucrés). Ajouter un scénario sur les fibres d'un produit où elles manquent. (26/11)
-- [ ] Section 4 : docstring de l'outil sur "rag_search_products". Dire quand l'utiliser (une description, pas un code-barres), les valeurs de "grade" (une lettre de A à E), le laisser vide si l'utilisateur dit seulement "sain", et appeler l'outil une fois par note si plusieurs notes sont demandées. (26/11)
+- [x] Section 4 : docstring de l'outil sur "rag_search_products". Dire quand l'utiliser (une description, pas un code-barres), les valeurs de "grade" (une lettre de A à E), le laisser vide si l'utilisateur dit seulement "sain", et appeler l'outil une fois par note si plusieurs notes sont demandées. (26/11, fait le 07/12)
 - [ ] Section 7 : scénario « un yaourt noté A ou B », vérifier dans la trace MLflow que l'agent fait deux appels avec les bonnes lettres. (26/11)
+- [ ] Tester les trois hypothèses de la section 5.4 : chaque scénario lancé 3 fois avec un "thread_id" différent, décompte des règles respectées dans "data/assistant_log.jsonl", puis essai sans "explication du Nutri-Score" dans la docstring de "rag_search_docs", puis essai avec un modèle plus gros. (07/12)
+- [ ] Règle "ambigu" du prompt suivie de façon irrégulière, et code des biscuits envoyé à "suggest_substitutes" sans demander. À revoir après les tests des hypothèses. (07/12)
+- [ ] Sources inventées par l'agent (adresse "sante-publice.fr" sans appel à "rag_search_docs") : envisager un contrôle qui signale une adresse absente des résultats d'outils du tour. (07/12)
+- [ ] Après le TP 16 : remplacer le placeholder "suggest_substitutes" par la vraie fonction, même signature, et rejouer le scénario "propose mieux". (07/12)
+- [ ] Supprimer "data/mlflow_assistant.db", base de traces abandonnée le 08/12 au profit du serveur MLflow du docker-compose. (08/12)
+- [ ] Surveiller la taille de "mlflow/mlflow.db", qui reçoit maintenant les traces de l'assistant. Supprimer les traces de test depuis l'interface MLflow, jamais le fichier. (08/12)
 - [ ] Noms des outils en anglais : écart au contrat du TP 18, qui impose "chercher_produit". À signaler à la revue croisée. (23/11)
 
 ## RAG dans le code principal (src/rag/)
@@ -36,7 +44,7 @@ Tâches en cours, reprises des parties "À reprendre" du journal le 26/11/2026 e
 ## Sécurité et configuration
 
 - [ ] Ajouter ".env" au ".gitignore" par précaution : "load_dotenv" le lit, et une clé d'API écrite dedans partirait sur Git. Le fichier n'existe pas encore. (26/11)
-- [ ] Si MLflow passe à un stockage SQLite, ajouter "mlflow.db" au ".gitignore". (23/11)
+- [x] Si MLflow passe à un stockage SQLite, ajouter "mlflow.db" au ".gitignore". (23/11) Décision inverse : "mlflow/mlflow.db" est commitée pour garder l'origine du modèle retenu, voir l'ADR-001. (08/12)
 - [ ] "load_image" (atelier scanner) : les EXIF sont bien retirés quand l'image est ré-encodée, mais une photo JPEG ou PNG sans "max_size" est renvoyée telle quelle, avec ses EXIF (dont la position GPS). À corriger avant tout envoi chez un fournisseur en ligne. (23/11, vérifié le 26/11)
 - [ ] Au déploiement (J6) : serveur MLflow dans docker-compose avec ses données dans PostgreSQL, et Chroma en mode serveur si l'API et l'indexation y accèdent en même temps. (23/11 et 25/11)
 
