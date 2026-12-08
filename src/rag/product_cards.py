@@ -57,16 +57,14 @@ def sample_products(clean_path: Path, columns: list[str], size: int = SAMPLE_SIZ
     return duckdb.sql(query).df()
 
 
-# Catalogue entier, à utiliser à la place de sample_products quand on voudra indexer tous les produits.
-# Mesurer d'abord la durée de vectorisation sur l'échantillon : environ 30 s pour 1000 fiches dans le notebook.
-# def all_products(clean_path: Path, columns: list[str]) -> pd.DataFrame:
-#     """Tous les produits qui ont un nom et un Nutri-Score, sans tirage."""
-#     query = f"""
-#         SELECT code, {", ".join(columns)}
-#         FROM '{clean_path.as_posix()}'
-#         WHERE product_name IS NOT NULL AND nutriscore_grade IS NOT NULL
-#     """
-#     return duckdb.sql(query).df()
+def all_products(clean_path: Path, columns: list[str]) -> pd.DataFrame:
+    """Catalogue entier, pas encore utilisé : environ 4 h de vectorisation au rythme mesuré sur l'échantillon."""
+    query = f"""
+        SELECT code, {", ".join(columns)}
+        FROM '{clean_path.as_posix()}'
+        WHERE product_name IS NOT NULL AND nutriscore_grade IS NOT NULL
+    """
+    return duckdb.sql(query).df()
 
 
 def write_cards(products: pd.DataFrame, template: str, columns: list[str], card_dir: Path = CARD_DIR) -> int:
