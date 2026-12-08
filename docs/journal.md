@@ -598,3 +598,33 @@ HistGradientBoosting réglé avec Optuna retenu : 0,9548 de F1 macro sur le test
 - "Un seul module écrit dans la base vectorielle, les autres la lisent. La vectorisation se fait une fois, la recherche à chaque question."
 - "Les documents et les questions sont vectorisés par le même modèle, défini à un seul endroit. Sinon, les distances n'ont plus de sens."
 - "Une valeur manquante devient non renseigné dans la fiche, jamais 0, pour que l'assistant ne l'invente pas."
+
+# 08/12/2026 - L'assistant passe dans le code principal (branche feat/assistant)
+
+### Découpage
+
+- "src/products.py" contient "search_product". Il est à la racine de "src/" parce que deux briques l'utilisent : l'assistant et la route "GET /produits/{code}" de l'API du TP 23. Une seule fonction garantit la même fiche pour le même produit.
+- "src/substitution.py" contient le placeholder "suggest_substitutes". Fichier à part parce que le TP 16 demande ce module avec ses tests, et que le moteur sera d'une autre nature qu'une requête SQL. La signature et la forme du résultat sont déjà les bonnes, l'assistant et l'API n'auront pas à changer.
+- "src/assistant/tools.py" : "make_tools" reçoit le parquet et les deux index, et définit les 4 outils à l'intérieur. Chaque outil garde accès à ces valeurs, c'est une fermeture. Le modèle ne voit pas ces arguments et ne peut pas les changer, et un test peut passer un petit parquet.
+- "src/assistant/agent.py" : "make_agent", "start_tracing", "ask" et une discussion en console. "ask" ne fait plus d'affichage, elle rend la ligne du journal, que l'API pourra renvoyer telle quelle. Rien ne contacte Ollama ni MLflow à l'import, pour que les tests passent en CI.
+- "from __future__ import annotations" retiré des nouveaux fichiers : le projet exige Python 3.12, elle ne sert à rien. Elle reste utile dans "src/utils.py", avec "TYPE_CHECKING", pour annoter avec "pd.Series" sans charger pandas.
+
+### Tests
+
+- 10 tests sans Ollama ni Chroma : recherche d'un produit sur un petit parquet, arguments vus par le modèle, outils qui rendent le même résultat que leurs fonctions, agent créé avec ses 4 outils.
+- Les réponses de l'agent dépendent du modèle, elles sont vérifiées par un test réel.
+
+### Test réel
+
+- Fiches : 1000 écrites en 1,5 s. Indexation : 405 morceaux du corpus en 16 s, 1000 fiches en 31 s, 52 s au total. Au même rythme, les 458 409 produits du catalogue demanderaient environ 4 h.
+- Premier lancement bloqué sans message : le conteneur MLflow n'était pas démarré, et "set_experiment" réessaie longtemps avant d'abandonner. À prévoir pour l'API : un message clair quand MLflow ou Ollama ne répondent pas.
+- Conversation de 4 échanges, tous avec un identifiant de trace MLflow. La variable "MLFLOW_ENABLE_ASYNC_TRACE_LOGGING" fixée dans "start_tracing" suffit, pas besoin de la fixer avant l'import de mlflow.
+- Latence : environ 25 s avec un outil, 8 s sans. Un tour avec outil fait deux appels au modèle, un pour choisir l'outil, un pour rédiger. Les tokens en entrée grossissent à chaque tour, de 2 823 à 7 211, parce que tout l'historique est renvoyé au modèle.
+- Choix des outils cohérent et mémoire efficace : "fruits" puis "oui" sont compris dans leur contexte.
+- Règles non respectées : un conseil sans appel à "rag_search_docs", une source non citée après "rag_search_docs", une confiserie notée D présentée comme un fruit, et des fibres annoncées à 0 g alors que la fiche dit "non renseigné". Sur 4 échanges, c'est une observation, pas une mesure. Cela rejoint les hypothèses de la section 5.4 du notebook.
+
+### Phrases pour l'oral
+
+- "search_product est dans un module commun parce que l'assistant et l'API s'en servent. Une seule fonction, une seule réponse pour un même produit."
+- "Les outils reçoivent le parquet et les index par make_tools. Le modèle ne choisit que ses propres arguments, il ne peut pas changer la base interrogée."
+- "Un tour avec outil coûte deux appels au modèle, c'est ce qui explique la latence de 25 secondes, et l'historique renvoyé à chaque tour fait grossir les tokens."

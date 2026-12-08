@@ -26,6 +26,7 @@ Tâches en cours, reprises des parties "À reprendre" du journal le 26/11/2026 e
 - [ ] Règle "ambigu" du prompt suivie de façon irrégulière, et code des biscuits envoyé à "suggest_substitutes" sans demander. À revoir après les tests des hypothèses. (07/12)
 - [ ] Sources inventées par l'agent (adresse "sante-publice.fr" sans appel à "rag_search_docs") : envisager un contrôle qui signale une adresse absente des résultats d'outils du tour. (07/12)
 - [ ] Après le TP 16 : remplacer le placeholder "suggest_substitutes" par la vraie fonction, même signature, et rejouer le scénario "propose mieux". (07/12)
+- [ ] Après le TP 16 : écrire "tests/test_substitution.py" pour la vraie fonction de "src/substitution.py", demandé par le TP 16. Vérifier aussi que "test_suggest_substitutes_tool_gives_the_same_result_as_the_function" de "tests/test_tools.py" passe toujours. (08/12)
 - [ ] Supprimer "data/mlflow_assistant.db", base de traces abandonnée le 08/12 au profit du serveur MLflow du docker-compose. (08/12)
 - [ ] Surveiller la taille de "mlflow/mlflow.db", qui reçoit maintenant les traces de l'assistant. Supprimer les traces de test depuis l'interface MLflow, jamais le fichier. (08/12)
 - [ ] Noms des outils en anglais : écart au contrat du TP 18, qui impose "chercher_produit". À signaler à la revue croisée. (23/11)
@@ -34,6 +35,8 @@ Tâches en cours, reprises des parties "À reprendre" du journal le 26/11/2026 e
 
 - [ ] Mise à jour par upsert : supprimer les ids ("delete_nodes") puis ajouter ("insert_nodes"), car le connecteur LlamaIndex ne fait que "add". Tester "delete_nodes" sur des ids absents. (26/11)
 - [ ] Fiches pour l'intégralité des produits, avec la durée de vectorisation mesurée. (26/11)
+- [ ] Fiches produits : une valeur manquante s'affiche "non renseigné g", l'unité du modèle de fiche reste collée derrière. L'unité ne doit apparaître que si la valeur existe. Le 08/12, l'agent a annoncé 0 g de fibres pour une fiche qui disait "non renseigné g". Revectoriser les fiches après correction. (08/12)
+- [ ] Message clair quand MLflow ou Ollama ne répondent pas : le 08/12, l'assistant est resté bloqué sans rien afficher parce que le conteneur MLflow n'était pas démarré. À traiter avec la gestion "assistant indisponible" de l'API. (08/12)
 - [ ] Jeu d'évaluation du TP 20 : 30 questions (factuelles, comparatives, 5 pièges hors périmètre) avec réponses et sources attendues, hit rate et MRR, deux améliorations mesurées. La 3.8 n'en compte que 6. (24/11)
 
 ## Corpus et licences
