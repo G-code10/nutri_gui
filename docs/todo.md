@@ -36,6 +36,7 @@ Tâches en cours, reprises des parties "À reprendre" du journal le 26/11/2026 e
 - [ ] Mise à jour par upsert : supprimer les ids ("delete_nodes") puis ajouter ("insert_nodes"), car le connecteur LlamaIndex ne fait que "add". Tester "delete_nodes" sur des ids absents. (26/11)
 - [ ] Fiches pour l'intégralité des produits, avec la durée de vectorisation mesurée. (26/11)
 - [ ] Fiches produits : une valeur manquante s'affiche "non renseigné g", l'unité du modèle de fiche reste collée derrière. L'unité ne doit apparaître que si la valeur existe. Le 08/12, l'agent a annoncé 0 g de fibres pour une fiche qui disait "non renseigné g". Revectoriser les fiches après correction. (08/12)
+  Piste à explorer, sur une branche à part : retirer les unités écrites en dur dans "docs/template/product_card_light.md", et ajouter dans "src/rag/product_cards.py" un dictionnaire "UNITS", colonne vers unité, utilisé par "make_card" pour ajouter l'unité seulement quand la valeur existe. Puis mettre à jour "test_make_card_fills_the_template" et relancer "product_cards" puis "indexing".
 - [ ] Message clair quand MLflow ou Ollama ne répondent pas : le 08/12, l'assistant est resté bloqué sans rien afficher parce que le conteneur MLflow n'était pas démarré. À traiter avec la gestion "assistant indisponible" de l'API. (08/12)
 - [ ] Jeu d'évaluation du TP 20 : 30 questions (factuelles, comparatives, 5 pièges hors périmètre) avec réponses et sources attendues, hit rate et MRR, deux améliorations mesurées. La 3.8 n'en compte que 6. (24/11)
 
