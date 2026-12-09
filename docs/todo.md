@@ -74,6 +74,13 @@ Tâches en cours, reprises des parties "À reprendre" du journal le 26/11/2026 e
     - La justification écrite dans "sql/create_db.sql" ("ils vivent dans le Parquet pour le ML") n'est donc plus vraie.
     - Règle retenue : un drapeau qui vaut exactement "<col> IS NULL", qui n'est utilisé ni en base ni dans les features, et qu'on ne sait pas justifier, ne sert à rien. Seuls les drapeaux qui gardent une information perdue autrement ont leur place : "grade_not_applicable", "saturated_fat_100g_missing" et "energy_kcal_100g_missing" (valeur remplie ou recalculée).
     - Pour les retirer : vérifier "allergens_missing" à part (NULL et chaîne vide n'ont pas le même sens), retirer la colonne de "FLAG_COLUMNS" ("src/cleaning.py"), adapter les tests ("tests/test_cleaning.py", "test_missing_strategy_nominal", "tests/test_convert_parquet.py" lignes 36 et 114) et le commentaire de "sql/create_db.sql".
+- [ ] Information bio absente de toute la chaîne : "labels_tags" n'est pas extraite, donc le paramètre "bio" de "suggest_substitutes" ne peut rien filtrer. Le TP 16 en a besoin pour proposer des substituts bio. (09/12)
+    - Extraire "labels_tags" dans "src/extract.py".
+    - En déduire un booléen "is_organic" au nettoyage dans "src/cleaning.py", vrai si une étiquette bio y figure, par exemple "en:organic" ou "fr:ab-agriculture-biologique". Garder seulement le booléen, pas la liste.
+    - Le contrôler dans "src/schema.py", l'ajouter à "products" dans "sql/create_db.sql" et au chargement dans "src/storage/load_db.py".
+    - Il doit être dans le Parquet nettoyé, lu par le TP 16 pour la segmentation, et dans la base, lue par l'API et l'assistant.
+    - Tests de chaque étape, puis relancer le pipeline ("all").
+    - Tant que ce n'est pas fait, l'agent passe "bio" à True sans que l'utilisateur l'ait demandé, vu au test du 09/12. Envisager de retirer "bio" de l'outil en attendant.
 - [ ] Estimer les fruits-légumes à partir de la catégorie. (TP 14)
 - [ ] Marquer comme suspect le grade d'une fiche dont l'énergie a été corrigée. (TP 14)
 - [ ] Après l'EDA (TP 10, pas encore faite) : revoir les requêtes du benchmark et "docs/data/benchmark.md". (TP 12)
