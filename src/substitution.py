@@ -5,11 +5,11 @@ sont déjà celles attendues, pour que l'assistant et l'API n'aient pas à chang
 """
 
 
-def suggest_substitutes(code: str, bio: bool = False, limite: int = 3) -> dict:
+def suggest_substitutes(code: str, bio: bool = False, limit: int = 3) -> dict:
     """Ne propose aucun produit, pour que l'assistant n'en invente pas."""
     return {
-        "statut": "non disponible",
+        "status": "unavailable",
         "total": 0,
-        "produits": [],
+        "products": [],
         "message": "La substitution n'est pas encore disponible.",
     }

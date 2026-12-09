@@ -81,7 +81,7 @@ def isolated_durations_log(tmp_path_factory):
 
 @pytest.fixture
 def products_conn():
-    """Base de test avec trois produits, dont deux "Comté", le second plus complet, et un yaourt sans fibres renseignées.
+    """Base de test avec trois produits : deux "Comté", le second plus complet avec sa marque et ses 9 nutriments, et un yaourt sans fibres renseignées.
 
     Partagée par les tests de "search_product" et de ses outils. Le schéma est recréé à chaque test, la vraie base n'est jamais touchée.
     """
@@ -90,24 +90,27 @@ def products_conn():
         pytest.skip("TEST_DATABASE_URL absente (base PostgreSQL de test)")
     conn = psycopg.connect(url, autocommit=True)
     create_db.create_schema(conn)
-    products = [
-        ("111", "Comté AOP 6 mois", "d", 0.5),
-        ("222", "Comté AOP 12 mois", "d", 0.9),
-        ("333", "Yaourt nature", "a", 0.7),
-    ]
-    nutrients = [
-        ("111", 400.0, 33.0, 21.0, 0.0, 0.8, 0.0, 27.0),
-        ("222", 410.0, 34.0, 22.0, 0.0, 0.9, 0.0, 28.0),
-        ("333", 60.0, 3.0, 2.0, 4.0, 0.1, None, 4.0),   # None devient NULL : fibres non renseignées
-    ]
     with conn.cursor() as cur:
+        brand_id = cur.execute("INSERT INTO brands (name) VALUES ('Fromagerie du Jura') RETURNING brand_id").fetchone()[0]
+        products = [
+            ("111", "Comté AOP 6 mois", None, "d", 15, 0.5),
+            ("222", "Comté AOP 12 mois", brand_id, "d", 16, 0.9),
+            ("333", "Yaourt nature", None, "a", -2, 0.7),
+        ]
+        nutrients = [
+            ("111", None, 400.0, 33.0, 21.0, None, 0.0, 0.0, 27.0, 0.8),
+            ("222", 1715.0, 410.0, 34.0, 22.0, 0.5, 0.0, 0.0, 28.0, 0.9),   # le seul produit complet
+            ("333", None, 60.0, 3.0, 2.0, None, 4.0, None, 4.0, 0.1),      # None devient NULL : fibres non renseignées
+        ]
         cur.executemany(
-            "INSERT INTO products (code, product_name, nutriscore_grade, completeness) VALUES (%s, %s, %s, %s)",
+            "INSERT INTO products (code, product_name, brand_id, nutriscore_grade, nutriscore_score, completeness)"
+            " VALUES (%s, %s, %s, %s, %s, %s)",
             products,
         )
         cur.executemany(
-            "INSERT INTO nutrients (code, energy_kcal_100g, fat_100g, saturated_fat_100g, sugars_100g, salt_100g,"
-            " fiber_100g, proteins_100g) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+            "INSERT INTO nutrients (code, energy_kj_100g, energy_kcal_100g, fat_100g, saturated_fat_100g,"
+            " carbohydrates_100g, sugars_100g, fiber_100g, proteins_100g, salt_100g)"
+            " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
             nutrients,
         )
     yield conn

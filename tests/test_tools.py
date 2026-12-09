@@ -13,8 +13,8 @@ def test_tools_names_and_arguments_seen_by_the_model():
     for one_tool in tools:
         seen[one_tool.name] = list(one_tool.args)
     assert seen == {
-        "search_product": ["nom", "code", "limite"],   # la connexion n'est pas un argument du modèle
-        "suggest_substitutes": ["code", "bio", "limite"],
+        "search_product": ["name", "code", "limit"],   # la connexion n'est pas un argument du modèle
+        "suggest_substitutes": ["code", "bio", "limit"],
         "rag_search_docs": ["question"],
         "rag_search_products": ["question", "grade"],
     }

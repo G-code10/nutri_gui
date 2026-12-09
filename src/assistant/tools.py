@@ -16,21 +16,21 @@ def make_tools(conn: psycopg.Connection, docs_index: VectorStoreIndex, cards_ind
     """Les outils reçoivent ici la connexion à la base et les index, que le modèle ne voit pas et ne peut pas changer."""
 
     @tool("search_product")
-    def search_product_tool(nom: str = "", code: str = "", limite: int = 3) -> dict:
+    def search_product_tool(name: str = "", code: str = "", limit: int = 3) -> dict:
         """Cherche un produit précis dans la base NutriScope, par son code-barres ou par son nom.
         À utiliser quand l'utilisateur nomme un produit ou donne un code-barres.
         Donner le code-barres s'il est connu, sinon le nom ou une partie du nom.
-        Statut "ambigu" : plusieurs produits correspondent, les montrer avec le total et demander lequel.
-        Statut "introuvable" : le dire, ne rien inventer."""
-        return search_product(conn, nom=nom, code=code, limite=limite)
+        Statut "ambiguous" : plusieurs produits correspondent, les montrer avec le total et demander lequel.
+        Statut "not_found" : le dire, ne rien inventer."""
+        return search_product(conn, name=name, code=code, limit=limit)
 
     @tool("suggest_substitutes")
-    def suggest_substitutes_tool(code: str, bio: bool = False, limite: int = 3) -> dict:
+    def suggest_substitutes_tool(code: str, bio: bool = False, limit: int = 3) -> dict:
         """Propose des produits comparables mieux notés qu'un produit donné.
         À utiliser quand l'utilisateur demande mieux, plus sain ou une alternative.
         Il faut le code-barres du produit de départ, l'obtenir d'abord avec search_product.
         Mettre bio à True si l'utilisateur demande du bio."""
-        return suggest_substitutes(code=code, bio=bio, limite=limite)
+        return suggest_substitutes(code=code, bio=bio, limit=limit)
 
     @tool("rag_search_docs")
     def rag_search_docs_tool(question: str) -> list:
