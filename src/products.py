@@ -1,14 +1,13 @@
-"""Recherche d'un produit dans le parquet nettoyé, partagée par l'assistant et par l'API.
+"""Recherche d'un produit dans la base PostgreSQL, partagée par l'assistant et par l'API.
 
 Une seule fonction pour les deux : le même produit donne la même fiche, quel que soit celui qui la demande.
 """
 
-from pathlib import Path
-
-import duckdb
 import pandas as pd
+import psycopg
+from psycopg.rows import dict_row
 
-# Nom du nutriment dans la fiche rendue : colonne du parquet nettoyé
+# Nom du nutriment dans la fiche rendue : colonne de la table nutrients
 NUTRIENTS = {
     "kcal": "energy_kcal_100g",
     "lipides": "fat_100g",
@@ -43,7 +42,7 @@ def make_fiche(row: dict) -> dict:
     }
 
 
-def search_product(clean_path: Path, nom: str | None = None, code: str | None = None, limite: int = 3) -> dict:
+def search_product(conn: psycopg.Connection, nom: str | None = None, code: str | None = None, limite: int = 3) -> dict:
     """Cherche un produit par code-barres exact ou par nom, et dit si le résultat est sûr, ambigu ou introuvable."""
     # Les arguments peuvent venir du modèle : on les vérifie avant toute requête
     if not nom and not code:
@@ -52,22 +51,23 @@ def search_product(clean_path: Path, nom: str | None = None, code: str | None = 
         return {"erreur": "limite doit être un entier de 1 à 5"}
 
     if code:   # le code prime sur le nom
-        where = "code = ?"
-        params = [str(code)]
+        where = "p.code = %s"
+        value = str(code)
     else:      # nom ou partie du nom, sans tenir compte de la casse ni des accents
-        where = "strip_accents(lower(product_name)) LIKE '%' || strip_accents(lower(?)) || '%'"
-        params = [nom]
+        where = "unaccent(lower(p.product_name)) LIKE unaccent(lower(%s))"
+        value = f"%{nom}%"   # les % de LIKE sont ajoutés ici, en Python, pour que la valeur reste un paramètre
 
-    # Le "?" est remplacé par DuckDB lui-même : la valeur reste une donnée, jamais du code SQL
-    source = f"FROM '{clean_path.as_posix()}' WHERE {where}"
-    total = duckdb.execute(f"SELECT count(*) {source}", params).fetchone()[0]
-    columns = ", ".join(["code", "product_name", "nutriscore_grade", *NUTRIENTS.values()])
-    rows = duckdb.execute(
-        f"SELECT {columns} {source} ORDER BY completeness DESC NULLS LAST LIMIT {limite}", params
-    ).df()
+    # Chaque %s est remplacé par psycopg lui-même : la valeur reste une donnée, jamais du code SQL
+    source = f"FROM products p JOIN nutrients n ON n.code = p.code WHERE {where}"
+    columns = ", ".join(["p.code", "p.product_name", "p.nutriscore_grade", *NUTRIENTS.values()])
+    with conn.cursor(row_factory=dict_row) as cur:   # dict_row : chaque ligne arrive en dictionnaire, comme make_fiche l'attend
+        total = cur.execute(f"SELECT count(*) AS total {source}", [value]).fetchone()["total"]
+        rows = cur.execute(
+            f"SELECT {columns} {source} ORDER BY p.completeness DESC NULLS LAST LIMIT %s", [value, limite]
+        ).fetchall()
 
     fiches = []
-    for row in rows.to_dict("records"):
+    for row in rows:
         fiches.append(make_fiche(row))
 
     if total == 0:

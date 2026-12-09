@@ -3,8 +3,7 @@
 Les docstrings des outils sont écrites pour le modèle, pas pour un développeur : il ne voit qu'elles.
 """
 
-from pathlib import Path
-
+import psycopg
 from langchain_core.tools import tool
 from llama_index.core import VectorStoreIndex
 
@@ -13,8 +12,8 @@ from src.rag.search import rag_search_docs, rag_search_products
 from src.substitution import suggest_substitutes
 
 
-def make_tools(clean_path: Path, docs_index: VectorStoreIndex, cards_index: VectorStoreIndex) -> list:
-    """Les outils reçoivent ici le parquet et les index, que le modèle ne voit pas et ne peut pas changer."""
+def make_tools(conn: psycopg.Connection, docs_index: VectorStoreIndex, cards_index: VectorStoreIndex) -> list:
+    """Les outils reçoivent ici la connexion à la base et les index, que le modèle ne voit pas et ne peut pas changer."""
 
     @tool("search_product")
     def search_product_tool(nom: str = "", code: str = "", limite: int = 3) -> dict:
@@ -23,7 +22,7 @@ def make_tools(clean_path: Path, docs_index: VectorStoreIndex, cards_index: Vect
         Donner le code-barres s'il est connu, sinon le nom ou une partie du nom.
         Statut "ambigu" : plusieurs produits correspondent, les montrer avec le total et demander lequel.
         Statut "introuvable" : le dire, ne rien inventer."""
-        return search_product(clean_path, nom=nom, code=code, limite=limite)
+        return search_product(conn, nom=nom, code=code, limite=limite)
 
     @tool("suggest_substitutes")
     def suggest_substitutes_tool(code: str, bio: bool = False, limite: int = 3) -> dict:

@@ -628,3 +628,21 @@ HistGradientBoosting réglé avec Optuna retenu : 0,9548 de F1 macro sur le test
 - "search_product est dans un module commun parce que l'assistant et l'API s'en servent. Une seule fonction, une seule réponse pour un même produit."
 - "Les outils reçoivent le parquet et les index par make_tools. Le modèle ne choisit que ses propres arguments, il ne peut pas changer la base interrogée."
 - "Un tour avec outil coûte deux appels au modèle, c'est ce qui explique la latence de 25 secondes, et l'historique renvoyé à chaque tour fait grossir les tokens."
+
+### Recherche par nom et index B-tree (09/12)
+
+- Constat : "search_product" lit le Parquet, alors que la piste du 02/12 veut une API qui ne lit que PostgreSQL et Chroma. La décision du TP 22 dit encore l'inverse, à trancher avant de modifier le code.
+- Par code, PostgreSQL trouve la ligne grâce à l'index B-tree de la clé primaire. DuckDB parcourt le fichier faute d'index.
+- Par nom, "LIKE '%comté%'" ne peut pas utiliser un index B-tree, trié par le début du texte. "LIKE 'comté%'" le pourrait, mais raterait "AOP comté". Il faut donc chercher partout dans le nom, et les deux moteurs lisent toutes les lignes.
+- Phrase pour l'oral : "Un index B-tree est trié par le début du texte. Il sert pour une recherche par code ou par début de nom, pas pour un nom cherché au milieu, comme comté dans AOP comté. Pour la recherche par nom, PostgreSQL et DuckDB lisent tout, l'avantage de PostgreSQL est la recherche par code."
+- Si la recherche par nom est trop lente : une colonne "search_name", le nom sans majuscules ni accents calculé au chargement, avec un index trigramme "pg_trgm" dessus. Tâche ajoutée à "docs/todo.md", à mesurer avant de décider.
+- Phrase pour l'oral : "Un index trigramme découpe les noms en morceaux de 3 lettres. Il retrouve un mot même au milieu du nom, ce qu'un B-tree ne sait pas faire. Je ne l'ajouterai que si la mesure montre que la recherche est trop lente."
+
+### search_product lit PostgreSQL (09/12)
+
+- "search_product" reçoit une connexion psycopg au lieu du parquet. Jointure "products" et "nutrients", "unaccent" pour ignorer les accents. L'extension est ajoutée en tête de "sql/create_db.sql", et "IF NOT EXISTS" permet de l'installer sur la base existante sans la vider.
+- La connexion est ouverte une seule fois dans "main" de "agent.py", puis passée à "make_tools".
+- Phrase pour l'oral : "Le nom tapé par l'utilisateur n'entre jamais dans le texte SQL. Il passe en paramètre, psycopg l'envoie à part, et PostgreSQL le traite comme une donnée. Les f-strings de la requête ne contiennent que des morceaux écrits dans mon code."
+- Tests : la fixture "products_conn" de "tests/conftest.py" recrée le schéma de la base de test et insère 3 produits avant chaque test. 369 tests passent.
+- Phrase pour l'oral : "Chaque test repart d'un schéma neuf avec les mêmes produits. Le résultat ne dépend ni de l'ordre des tests ni de ce qu'un autre test a écrit dans la base."
+- Installer l'extension sur une base existante, sans la vider, conteneur "postgres" démarré : docker exec -it postgres psql -U postgres -d nutriscope -c "CREATE EXTENSION IF NOT EXISTS unaccent;". Remplacer "postgres" et "nutriscope" si "db.env" définit un autre "POSTGRES_USER" ou "POSTGRES_DB".
