@@ -1,7 +1,7 @@
 """Agent de l'assistant NutriScope : le modèle choisit lui-même l'outil à appeler pour chaque question.
 
 Chaque échange est noté dans un journal JSONL et tracé dans MLflow, pour suivre outils, latence et tokens.
-Discussion en console, avec Ollama et la base Chroma prêts : python -m src.assistant.agent
+Discussion en console, avec Ollama, PostgreSQL et la base Chroma prêts : python -m src.assistant.agent
 """
 
 import json
@@ -18,7 +18,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 from src import config
 from src.assistant.tools import make_tools
 from src.rag.search import open_cards_index, open_docs_index
-from src.utils import require_input
+from src.storage import db_connection
 
 OLLAMA_URL = os.getenv("OLLAMA_URL") or "http://localhost:11434"
 CHAT_MODEL = "qwen3:8b"
@@ -118,8 +118,8 @@ def ask(agent, question: str, thread_id: str) -> dict:
 
 def main() -> None:
     start_tracing()
-    clean_path = require_input(config.CLEAN_DIR, config.CLEAN_PREFIX, ".parquet", None, "python -m nutriscope.pipeline")
-    tools = make_tools(clean_path, open_docs_index(), open_cards_index())   # index ouverts une seule fois
+    conn = db_connection.connect()   # ouverte une seule fois : l'ouverture coûte plus que la requête
+    tools = make_tools(conn, open_docs_index(), open_cards_index())   # index ouverts une seule fois
     agent = make_agent(tools)
     thread_id = "console-" + datetime.now().strftime("%Y%m%d-%H%M%S")   # une conversation par lancement
 

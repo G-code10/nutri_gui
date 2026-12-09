@@ -40,6 +40,12 @@ Tâches en cours, reprises des parties "À reprendre" du journal le 26/11/2026 e
 - [ ] Message clair quand MLflow ou Ollama ne répondent pas : le 08/12, l'assistant est resté bloqué sans rien afficher parce que le conteneur MLflow n'était pas démarré. À traiter avec la gestion "assistant indisponible" de l'API. (08/12)
 - [ ] Jeu d'évaluation du TP 20 : 30 questions (factuelles, comparatives, 5 pièges hors périmètre) avec réponses et sources attendues, hit rate et MRR, deux améliorations mesurées. La 3.8 n'en compte que 6. (24/11)
 
+## API et base PostgreSQL
+
+- [ ] Mesurer la recherche par nom de "search_product" sur la base entière, après son passage du Parquet à PostgreSQL. Un index B-tree ne servira pas, car "LIKE '%comté%'" cherche au milieu du nom. (09/12)
+    - Si c'est trop lent : ajouter une colonne "search_name", le nom sans majuscules ni accents, calculée au chargement. Puis poser un index trigramme "pg_trgm" sur cette colonne. La colonne est nécessaire parce qu'un index ne peut pas être posé sur "unaccent".
+    - Mesurer avant et après l'index, et noter aussi le temps de chargement de la base, que l'index rallonge.
+
 ## Corpus et licences
 
 - [ ] Écrire "docs/ia/corpus.md" (fichier attendu par le TP 19) : les 25 sources du corpus du collègue avec titre lisible, éditeur, URL, date et licence, et les sources écartées (PNNS 5, dossier "Non Conservés"). (24/11 et 25/11)
