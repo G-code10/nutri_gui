@@ -7,12 +7,12 @@ import pandas as pd
 import pytest
 from sklearn.compose import ColumnTransformer
 from sklearn.dummy import DummyClassifier
-from sklearn.ensemble import RandomForestClassifier
+from sklearn.ensemble import HistGradientBoostingClassifier, RandomForestClassifier
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import FunctionTransformer, StandardScaler
 
 from src.ml.features import ALL_NUMERIC_FEATURES, CATEGORICAL_FEATURES, FEATURES, NUMERIC_FEATURES
-from src.ml.modeling import RANDOM_STATE, build_pipeline, build_preprocessor, check_no_leak
+from src.ml.modeling import RANDOM_STATE, TUNED_PARAMS, build_pipeline, build_preprocessor, check_no_leak
 
 N_PRODUCTS = 200
 OPTIONAL_COLUMNS = ["fiber_100g", "fruits_vegetables_legumes_100g", "nova_group", "additives_n"]
@@ -92,6 +92,23 @@ def test_build_pipeline_model_settings_are_reachable(products):
     pipeline = build_pipeline(RandomForestClassifier(random_state=RANDOM_STATE))
     pipeline.set_params(model__class_weight="balanced")
     assert pipeline.named_steps["model"].class_weight == "balanced"
+
+
+def test_tuned_params_match_the_adr():
+    """Les réglages retenus par l'ADR-001 : ce test échoue si on les change sans mettre l'ADR à jour."""
+    expected = {
+        "learning_rate": 0.08574153197420807,
+        "max_leaf_nodes": 80,
+        "min_samples_leaf": 17,
+        "l2_regularization": 0.11400863701127326,
+        "class_weight": None,
+        "max_iter": 1200,
+        "early_stopping": True,
+        "n_iter_no_change": 10,
+        "random_state": 42,
+    }
+    params = HistGradientBoostingClassifier(**TUNED_PARAMS).get_params()
+    assert {name: params[name] for name in expected} == expected
 
 
 def test_fitted_pipeline_is_picklable(products):

@@ -49,6 +49,10 @@ KEEP_VERSIONS = 3                              # versions datées gardées par t
 CLEANING_REPORT_PATH = ROOT / "docs" / "data" / "rapport_nettoyage.md"   # rapport avant / après (report.py)
 CONTROLS_REPORT_PATH = ROOT / "docs" / "data" / "controle.md"            # contrôles Parquet / base (run_queries.py)
 
+# --- Modèle retenu, versionné dans Git (scripts/log_models_mlflow.py l'écrit, src/ml/predict.py le relit) ---
+MODELS_DIR = ROOT / "models"
+NUTRISCORE_MODEL_PATH = MODELS_DIR / "nutriscore_hgb.joblib"   # HistGradientBoosting réglé, voir ADR-001
+
 # --- Constantes partagées ---
 RAW_TABLE = "products_nutrition"   # nom de la table brute (extraction, échantillon)
 UNKNOWN_AISLE = "unknown"          # rayon des produits sans groupe alimentaire

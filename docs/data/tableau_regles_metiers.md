@@ -108,17 +108,17 @@
     <tr>
       <td>8</td>
       <td>Allergènes NULL ou vide sans ingrédients</td>
-      <td>métier · manquant + drapeau</td>
-      <td><code>allergens</code> (drapeau <code>allergens_missing</code>, lit <code>ingredients_text</code>)</td>
-      <td>drapeau ; vide sans ingrédients → NA ; vide avec ingrédients = « aucun déclaré »</td>
+      <td>métier · manquant</td>
+      <td><code>allergens</code> (lit <code>ingredients_text</code>)</td>
+      <td>vide sans ingrédients → NA, vide avec ingrédients = aucun allergène déclaré</td>
       <td><code>handle_allergens_unknown</code></td>
     </tr>
     <tr>
       <td>9</td>
       <td>Stratégie de valeurs manquantes (jamais imputer)</td>
       <td>TP9 · stratégie</td>
-      <td>toutes les colonnes de <code>DEFAULT_MISSING_STRATEGY</code> (drapeaux <code>&lt;col&gt;_missing</code>)</td>
-      <td>drapeaux, constantes, <code>drop_column</code> ; médiane et mode différés</td>
+      <td><code>saturated_fat_100g</code>, drapeau <code>saturated_fat_100g_missing</code></td>
+      <td>drapeau seulement, valeur jamais remplie. Médiane appliquée dans le pipeline ML</td>
       <td><code>missing_strategy</code></td>
     </tr>
     <tr>

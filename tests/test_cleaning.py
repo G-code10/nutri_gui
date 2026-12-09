@@ -322,7 +322,6 @@ def test_neutralize_subpart_above_total_tordu_tolerance():
 # =====================================================================
 def test_handle_allergens_unknown_nominal(raw):
     res, report = cleaning.handle_allergens_unknown(raw)
-    assert bool(by_code(res, "1000")["allergens_missing"]) is False
     assert by_code(res, "1005")["allergens"] == ""  # vide avec ingrédients : « aucun déclaré »
     assert report.details["none_declared"] > 0
 
@@ -333,7 +332,7 @@ def test_handle_allergens_unknown_tordu():
         ingredients_text=["eau", None, "eau", None],
     )
     res, report = cleaning.handle_allergens_unknown(df)
-    assert list(res["allergens_missing"]) == [True, True, False, False]
+    assert report.details["unknown"] == 2           # NULL, et vide sans ingrédients
     assert pd.isna(res["allergens"].iloc[1])      # vide sans ingrédients -> NA
     assert res["allergens"].iloc[2] == ""         # vide avec ingrédients : conservé
     assert report.details["empty_to_na"] == 1
@@ -344,37 +343,30 @@ def test_handle_allergens_unknown_tordu():
 # =====================================================================
 def test_missing_strategy_nominal(raw):
     res, report = cleaning.missing_strategy(raw)
-    assert "fiber_100g_missing" in res.columns
-    assert res["fiber_100g_missing"].dtype == "boolean"
+    assert res["saturated_fat_100g_missing"].dtype == "boolean"
+    assert "fiber_100g_missing" not in res.columns  # vaudrait exactement IS NULL
     assert report.details["flags_set"] > 0
     # jamais d'imputation : les valeurs sont inchangées
     assert_frame_equal(res[raw.columns], raw, check_dtype=False)
 
 
-def test_missing_strategy_constante_et_suppression():
-    df = small(a=[1.0, NA], b=["x", "y"])
-    res, report = cleaning.missing_strategy(df, {"a": "constant:0", "b": "drop_column"})
-    assert list(res["a"]) == [1.0, 0.0]
-    assert "b" not in res.columns
-    assert report.rows_touched == 1
-
-
-def test_missing_strategy_decision_inconnue_leve_valueerror():
-    with pytest.raises(ValueError):
-        cleaning.missing_strategy(small(a=[1.0]), {"a": "inventer"})
-
-
 def test_missing_strategy_colonne_absente_leve_keyerror():
     with pytest.raises(KeyError):
-        cleaning.missing_strategy(small(a=[1.0]), {"zzz": "keep"})
+        cleaning.missing_strategy(small(a=[1.0]), ["zzz"])
 
 
-def test_missing_strategy_mediane_differee():
+def test_missing_strategy_drapeau_sans_remplissage():
     df = small(a=[1.0, NA])
-    res, report = cleaning.missing_strategy(df, {"a": "flag+median_by_group"})
+    res, report = cleaning.missing_strategy(df, ["a"])
     assert pd.isna(res["a"].iloc[1])  # la médiane est appliquée dans le pipeline ML
     assert list(res["a_missing"]) == [False, True]
-    assert report.details["deferred"] == 1
+    assert report.details["flags_set"] == 1
+
+
+def test_missing_strategy_garde_un_drapeau_deja_pose():
+    df = small(a=[1.0, 2.0], a_missing=pd.array([False, True], dtype="boolean"))
+    res, _ = cleaning.missing_strategy(df, ["a"])
+    assert list(res["a_missing"]) == [False, True]  # la valeur a été remplie depuis, le drapeau reste
 
 
 # =====================================================================

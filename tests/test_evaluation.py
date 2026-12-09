@@ -9,7 +9,16 @@ from sklearn.exceptions import NotFittedError
 from sklearn.model_selection import cross_validate
 from sklearn.tree import DecisionTreeClassifier
 
-from src.ml.evaluation import METRICS, N_SPLITS, evaluate_model, evaluate_on_test, fingerprint, make_cv
+from src.ml.evaluation import (
+    METRICS,
+    N_SPLITS,
+    evaluate_model,
+    evaluate_on_test,
+    fingerprint,
+    make_cv,
+    model_size_mb,
+    single_call_latency_ms,
+)
 from src.ml.features import FEATURES, NUMERIC_FEATURES
 from src.ml.modeling import RANDOM_STATE, build_pipeline
 
@@ -179,3 +188,16 @@ def test_evaluate_on_test_every_test_product_has_a_twin(products):
     summary, _, _ = evaluate_on_test(build_pipeline(DummyClassifier()), X, y, X.iloc[:50], y.iloc[:50])
     assert summary["twin_share"] == 1.0
     assert np.isnan(summary["f1_macro_without_twin"])
+
+# --- Taille et latence ---
+def test_model_size_mb_grows_with_the_model(products):
+    X, y = products
+    small = build_pipeline(RandomForestClassifier(n_estimators=2, random_state=RANDOM_STATE)).fit(X, y)
+    large = build_pipeline(RandomForestClassifier(n_estimators=50, random_state=RANDOM_STATE)).fit(X, y)
+    assert 0 < model_size_mb(small) < model_size_mb(large)
+
+
+def test_single_call_latency_ms_is_positive(products):
+    X, y = products
+    pipeline = build_pipeline(DummyClassifier()).fit(X, y)
+    assert single_call_latency_ms(pipeline, X) > 0

@@ -9,9 +9,9 @@
 -- Les colonnes portent les mêmes noms que le DataFrame nettoyé, pour que le
 -- chargement n'ait rien à renommer.
 --
--- Les drapeaux <col>_missing qui valent exactement « <col> IS NULL » ne sont PAS
--- stockés (ils se retrouvent par requête, et ils vivent dans le Parquet pour le ML).
--- Seuls sont stockés ceux qu'on ne peut pas retrouver depuis les colonnes :
+-- Un drapeau <col>_missing qui vaudrait exactement <col> IS NULL n'existe pas :
+-- la requête IS NULL suffit. Seuls existent ceux qu'on ne peut pas retrouver
+-- depuis les colonnes, car la valeur a été remplie ou effacée ensuite :
 --   grade_not_applicable, saturated_fat_100g_missing, energy_kcal_100g_missing.
 -- ============================================================================
 

@@ -33,7 +33,7 @@ def _clean_frame() -> pd.DataFrame:
     df["last_modified_t"] = [1700000000, 1700000001, 1700000002, 1700000003]
     df["sugars_100g"] = [30.0, 10.0, None, 5.0]
     df["grade_not_applicable"] = pd.array([False, False, True, False], dtype="boolean")
-    df["sugars_100g_missing"] = pd.array([False, False, True, False], dtype="boolean")
+    df["saturated_fat_100g_missing"] = pd.array([False, False, True, False], dtype="boolean")
     return df
 
 
@@ -114,7 +114,7 @@ def test_flags_typed_boolean(converted):
     """Les drapeaux <col>_missing, non listés un par un, sont typés BOOLEAN."""
     schema = json.loads(cp.schema_path(converted).read_text(encoding="utf-8"))
     types = {c["name"]: c["type"] for c in schema["columns"]}
-    assert types["sugars_100g_missing"] == "BOOLEAN"
+    assert types["saturated_fat_100g_missing"] == "BOOLEAN"
 
 
 def test_schema_is_named_after_the_folder(converted):

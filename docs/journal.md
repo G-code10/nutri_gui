@@ -411,3 +411,220 @@ Agent minimal (create_agent, ChatOpenAI branché sur qwen3:8b dans Ollama, un ou
 - Autre risque propre à l'API : le modèle apprend sur le Parquet mais lira des fiches PostgreSQL. Les features doivent être les mêmes colonnes, nettoyées de la même façon, dans le même ordre.
 - À garder avec le modèle : nom et date de l'export, liste ordonnée des features, hyperparamètres, métriques de test, graine du split. MLflow est prévu pour ça, mais "src/ml/modeling.py" n'enregistre encore qu'un fichier joblib. Idée : "/health" renvoie la date des données du modèle chargé.
 - Phrase pour l'oral : « Mon score de test prouve que le modèle généralise à des produits inconnus de la même époque, pas qu'il restera bon dans un an. Je garde avec le modèle la date de ses données d'entraînement, pour pouvoir comparer avec les nouveaux exports et décider quand le réentraîner. »
+
+### Simplification de "missing_strategy" (03/12)
+
+- L'ancienne règle 11 lisait un petit langage de décisions : "flag", "keep", "constant:valeur", "drop_column", "median_by_group", "mode", combinables avec "+". Seul "flag" agissait vraiment. "median_by_group" et "mode" ne faisaient rien, "constant" et "drop_column" ne servaient jamais.
+- Remplacée par une liste "FLAG_COLUMNS" et une boucle for qui pose un drapeau "colonne_missing" sans remplir la valeur. Même résultat sur les données, 11 drapeaux comme avant.
+- Tests adaptés dans "tests/test_cleaning.py" : les tests du vocabulaire sont retirés, et un test vérifie qu'un drapeau déjà posé est gardé.
+- Reste à mettre à jour : "docs/data/strategie_manquants.md", "docs/data/tableau_regles_metiers.md", "docs/todo.md", puis régénérer "docs/data/rapport_nettoyage.md" avec --docs.
+- Phrase pour l'oral : "Au nettoyage, je signale les manquants par un drapeau mais je ne les remplis pas. Le remplissage par la médiane apprend quelque chose des données, il se fait donc dans le pipeline scikit-learn, après le split, pour ne rien apprendre du jeu de test."
+
+### Simplification de "clean" (03/12)
+
+- L'ancienne version utilisait une fonction imbriquée "run" avec "nonlocal df" pour enchaîner les règles. Elle marchait, mais elle cachait la mise à jour de "df" et demandait d'expliquer fermeture et "nonlocal".
+- Remplacée par deux listes, "RULES_BEFORE_RANGES" et "RULES_AFTER_RANGES", et trois boucles for. Le bornage a sa propre boucle sur "RANGES", car "neutralize_range" prend une colonne et ses bornes en plus. L'ordre des règles est inchangé.
+- Phrase pour l'oral : "Mes règles ont toutes la même signature, elles prennent un DataFrame et renvoient le DataFrame nettoyé avec un compte rendu. Je peux donc les ranger dans une liste et les appeler dans une boucle, dans l'ordre où elles doivent s'appliquer."
+
+### Fin du refactor de "cleaning" : ce qui reste à faire (03/12)
+
+- Docs mises à jour pour le nouveau "missing_strategy" : "docs/data/strategie_manquants.md", "docs/data/tableau_regles_metiers.md" et "docs/todo.md". L'entrée du 26/11 qui cite "DEFAULT_MISSING_STRATEGY" est laissée telle quelle, c'est l'historique.
+- À faire : régénérer "docs/data/rapport_nettoyage.md" avec "python -m nutriscope.pipeline clean --docs". Le détail de la règle 11 n'affichera plus que "flags_set = 11", au lieu de "constants_filled", "deferred" et "columns_dropped".
+- À faire, audit point 3 : préparer un exemple chiffré de "fix_inconsistent_energy", une ligne avant et après chaque passe, pour expliquer à l'oral pourquoi la règle est idempotente et le rôle de "_effective_kcal".
+- À faire, audit point 4 : rendre plus lisibles deux tournures. "_capitalize_first_letter" combine une regex et une lambda. "drop_unclassifiable" utilise "hasattr(x, "__len__")" pour repérer les listes vides.
+
+### Drapeaux redondants retirés (03/12)
+
+- "FLAG_COLUMNS" ne contient plus que "saturated_fat_100g", et "handle_allergens_unknown" ne pose plus "allergens_missing". Il reste trois drapeaux, tous stockés en base : "grade_not_applicable", "saturated_fat_100g_missing" et "energy_kcal_100g_missing".
+- Raison : les 11 drapeaux retirés valaient exactement "colonne IS NULL", aucune règle ne remplissant ces colonnes ensuite. Personne ne les lisait, ni la base, ni l'export des features, ni l'application. Le modèle crée son propre indicateur avec "SimpleImputer(add_indicator=True)". Pour les allergènes, NA et chaîne vide portent déjà la différence entre inconnu et aucun allergène déclaré.
+- Mis à jour : tests de "cleaning" et de "convert_parquet", commentaire de "sql/create_db.sql", "strategie_manquants.md", "tableau_regles_metiers.md", tâche cochée dans "todo.md". Le rapport de nettoyage, à régénérer, listera 3 colonnes ajoutées au lieu de 14.
+- Phrase pour l'oral : "Je ne garde un drapeau que s'il conserve une information qu'on perdrait sans lui, parce que la valeur est remplie ou effacée ensuite. Un drapeau qui vaut exactement IS NULL ne dit rien de plus que la colonne."
+- À faire, remplace la commande notée plus haut : relancer tout le pipeline avec "python -m nutriscope.pipeline all --docs", pour que le nettoyé, la base, le Parquet et l'export repartent tous du nouveau nettoyage. Cette commande régénère aussi "rapport_nettoyage.md" et "controle.md". La règle 11 y affichera "flags_set = 1", et non 11.
+- Décision : la relance "all --docs" attend la fin des refactors des autres fichiers, "pipeline.py" et "modeling.py". Une seule relance à la fin, au lieu d'une par refactor. D'ici là, les rapports de "docs/data/" décrivent l'ancien nettoyage.
+
+# 06/12/2026 - Revue de src/ml et de check_no_leak
+
+### Décisions
+
+- check_no_leak lève une ValueError dès qu'une colonne interdite est dans les données d'entrée, même si le pipeline ne la lit pas. C'est voulu, parce qu'une colonne comme nutriscore_score donnerait la réponse au modèle et ferait monter le F1 vers 0,994 sans que le modèle ait appris quoi que ce soit.
+- Le contrôle porte aussi sur le pipeline construit, pas seulement sur la liste FEATURES, parce que les deux peuvent diverger si on ajoute une colonne dans le pipeline sans passer par la liste.
+
+### À reprendre
+
+- Limite du garde-fou : une colonne ajoutée ailleurs que par nom dans un ColumnTransformer, par exemple dans add_derived_features, ne serait pas vue. Le contrôle sur X couvre le cas principal.
+- Complexité : _column_transformers est récursive et difficile à défendre à l'oral. Piste : lire directement les étapes du pipeline, dont la structure est fixe, puis faire relire la réécriture.
+
+# 06/12/2026 - TP 15 Boosting, réglage et ADR du modèle
+
+### Synthèse
+
+HistGradientBoosting réglé avec Optuna retenu : 0,9548 de F1 macro sur le test, contre 0,9326 pour XGBoost par défaut. Détail de la décision dans docs/decisions/ADR-001-modele-nutriscore.md.
+
+### Décisions
+
+- Point de contrôle 1 validé : les modèles du TP 14 réentraînés retrouvent leurs chiffres à 0,0002 près, la préparation n'a pas bougé.
+- HistGradientBoosting choisi pour le réglage, parce qu'il est le plus rapide des boosters et qu'il a un arrêt précoce intégré. XGBoost était meilleur par défaut, mais trop lent à régler.
+- Critère de la recherche Optuna : F1 macro sans jumeau sur 3 plis, pour récompenser la généralisation et non la mémorisation.
+- Gain du réglage sur 5 plis : de 0,9203 à 0,9501 de F1 macro, soit 0,030, plus de deux fois l'écart-type des plis.
+- Test regardé une seule fois pour les 6 modèles, écart maximal entre validation croisée et test de 0,0055.
+
+### Constats
+
+- Budget Optuna dépassé : 21,5 min annoncées 15, garde-fou de 20 min atteint après 12 essais. Le train est 15 fois plus gros que l'échantillon de l'énoncé et les arbres réglés sont plus grands.
+- Sur le test, 3,8 % d'erreurs dont 81,6 % à un seul cran. Le grade b est le plus difficile, avec un rappel de 0,91.
+- Le rayon boissons est le plus mal prédit, avec 0,78 de F1 macro. Le rayon boissons alcoolisées n'a que 7 produits.
+- Sur 5 produits diagnostiqués, 2 sont des limites du modèle près d'un seuil et 3 viennent d'une règle métier absente, pour les boissons, le fromage et les matières grasses.
+- Les commentaires du notebook ont été recontrôlés contre les sorties des cellules et 5 d'entre eux corrigés.
+
+### À reprendre
+
+- Écrire la note de limites : docs/ml/limites_nutriscore.md.
+- Exclure les boissons alcoolisées au prochain export.
+- Tester des features dédiées : boisson, fromage, énergie provenant des saturés.
+- catboost n'est pas installé, il n'a donc pas été comparé.
+- Cellules 4 et 22 du notebook : le replace de la virgule touche aussi la virgule de la phrase.
+- Cellule 42 : vérifier le 153 kJ sur la fiche Open Food Facts.
+- Les temps de la cellule de l'ADR changent à chaque exécution, les chiffres de l'ADR sont ceux de la dernière sortie.
+
+# 07/12/2026 - Sauvegarde du modèle retenu et prédiction d'un produit
+
+### Décisions
+
+- Le HistGradientBoosting réglé est sauvegardé avec joblib dans "models/nutriscore_hgb.joblib", un chemin fixe versionné dans Git. MLflow garde les réglages et les métriques, et note le chemin du fichier dans le run du modèle retenu.
+- Option écartée : sauvegarder le modèle dans MLflow avec "mlflow.sklearn.log_model". L'API aurait dû retrouver l'identifiant du run et dépendre de MLflow. Le script supprime aussi "mlflow.db" à chaque lancement, sans supprimer les artefacts.
+- Seul le modèle retenu est sauvegardé. Ses 27 Mo restent sous la limite de 50 Mo du TP 15, la forêt aléatoire en ferait 883.
+- Le modèle sauvegardé est celui entraîné sur le train seul, c'est exactement celui dont l'ADR-001 donne les chiffres.
+- "src/ml/predict.py" : "load_model" charge le fichier une seule fois, "predict_grade" prend un produit en dictionnaire et renvoie une lettre. Une feature absente devient une valeur manquante, remplacée par la médiane du train dans le pipeline.
+- Doublon de "mlflow" retiré de "requirements.txt", "xgboost" ajouté au tableau de la stack dans CLAUDE.md.
+
+### À reprendre
+
+- Lancer "python -m scripts.log_models_mlflow" pour produire le fichier, vérifier sa taille et le commiter.
+
+### Phrases pour l'oral
+
+- "Je sauvegarde tout le pipeline, préparation comprise, pour que les données soient transformées de la même façon à l'entraînement et en production."
+- "Le modèle est un fichier joblib à un chemin fixe, que l'API charge une fois au démarrage. MLflow note ce chemin dans le run, ce qui me permet de dire avec quels réglages et quelles données il a été obtenu."
+- "joblib repose sur pickle, qui peut exécuter du code au chargement. Je ne charge que mes propres modèles, avec la version de scikit-learn figée dans requirements.txt."
+- "La médiane est apprise sur le train seulement, mais appliquée à toutes les données, y compris en production. L'indicateur de manquant garde l'information que la valeur était absente."
+- "Je n'apprends la médiane que sur le train, sinon les valeurs du test participeraient à la préparation et mon score de test serait trop optimiste. C'est une fuite de données."
+- "Je ne prédis que pour les produits qui remplissent les mêmes conditions que mes données d'entraînement. Les 7 nutriments obligatoires n'ont jamais manqué dans le train, donc je refuse de prédire s'il en manque un, plutôt que de renvoyer une note inventée."
+
+### À reprendre, suite
+
+- "predict_grade" accepte un produit sans l'un des 7 nutriments obligatoires et le remplace par la médiane, sans indicateur, puisque ces colonnes ne manquent jamais dans le train. À corriger : lever ValueError si l'un d'eux manque, avec un test.
+- Fait le 07/12 : "predict_grade" lève ValueError si l'un des 7 nutriments obligatoires est absent ou vaut None, avec deux tests. Raison concrète : le règlement INCO impose ces 7 valeurs sur l'étiquette, mais un scan peut échouer, une photo floue ou le mauvais côté de l'emballage. L'application pourra demander de reprendre la photo au lieu d'afficher une note inventée.
+- "J'écris "is None" et pas "not", parce que 0 g de sucre est une vraie valeur et ne doit pas être confondu avec une valeur absente."
+- Le script sera lancé depuis la machine personnelle : celle de la formation n'a pas le même "food.parquet" ni le même export de features. Vérifier que l'export est bien celui de l'ADR-001, 459 558 produits, sinon les chiffres du run ne correspondront plus à l'ADR.
+
+### Ordre des opérations avant de commiter le modèle (07/12)
+
+- Le modèle sauvegardé dépend de l'export. Deux étapes en attente vont produire un nouvel export, avec d'autres produits et un autre split : la décision sur les codes-barres hors norme et la relance "python -m nutriscope.pipeline all --docs".
+- Ordre retenu : décider pour les codes-barres, relancer le pipeline, nouvel export, puis "python -m scripts.log_models_mlflow" avec les réglages Optuna déjà trouvés, sans refaire la recherche. Mettre à jour les chiffres de l'ADR-001, et seulement ensuite commiter "models/nutriscore_hgb.joblib".
+- D'ici là, le script peut être lancé pour vérifier que tout fonctionne, mais le fichier n'est pas commité. Raison : chaque version d'un fichier de 27 Mo reste dans l'historique Git, et un modèle commité trop tôt ne correspondrait plus à l'ADR.
+
+### TP 21 : "substituer" en placeholder (07/12)
+
+- Le TP 16, qui doit fournir la substitution, n'est pas encore fait. L'outil "substituer" sera donc un placeholder dans l'agent du TP 21.
+- Il garde la signature et la forme de résultat prévues, et rend un statut explicite "non disponible" au lieu d'une fausse proposition. L'agent peut ainsi dire qu'il ne sait pas encore proposer mieux, sans rien inventer.
+- Le scénario "propose mieux" sera rejoué quand le TP 16 sera fait.
+- Phrase pour l'oral : "J'ai branché la substitution sous forme de placeholder pour construire et tester l'agent sans attendre le TP 16. Il renvoie un statut clair, l'agent n'invente donc pas de produit."
+
+### TP 21 : produit ambigu (07/12)
+
+- Quand "search_product" rend le statut "ambigu", l'agent montre les produits trouvés et demande à l'utilisateur lequel il veut. Il ne choisit pas à sa place.
+- Il signale aussi le total, car seuls les premiers résultats sont rendus, par exemple 3 sur 19 pour "comte AOP 6 mois".
+- Consigne à écrire dans le prompt système de l'agent.
+- Phrase pour l'oral : "Quand plusieurs produits correspondent, l'assistant les propose et demande de préciser. Choisir au hasard donnerait une réponse juste sur le mauvais produit."
+
+# 07/12/2026 et 08/12/2026 - Agent de l'assistant (TP 21, sections 4 à 6)
+
+### Déclaration des outils (07/12)
+
+- Quatre outils déclarés avec "@tool" : "search_product", "suggest_substitutes" en placeholder, "rag_search_docs" et "rag_search_products". Chaque outil est une petite fonction qui appelle la fonction déjà testée, la logique reste à un seul endroit.
+- Le modèle voit le nom, la docstring et les arguments typés de chaque outil. Les docstrings des outils sont donc écrites pour le modèle : quand utiliser l'outil, comment remplir chaque argument.
+- Un argument mal rempli ne fait pas planter l'outil. Par exemple "A ou B" dans "grade" ne correspond à aucune note et rend une liste vide, et l'agent conclut à tort qu'aucun produit n'existe.
+- Phrase pour l'oral : "Les docstrings de mes outils sont des consignes pour le modèle. C'est en les lisant qu'il choisit l'outil et remplit les arguments."
+
+### Agent, mémoire courte et limite d'étapes (07/12)
+
+- "create_agent" assemble le modèle, les outils et le prompt système. Il rend un graphe LangGraph, "CompiledStateGraph" : une étape modèle, une étape outils, et la liste des messages qui circule entre les deux. L'agent s'arrête quand le modèle répond sans demander d'outil.
+- "InMemorySaver" garde l'historique de chaque "thread_id", en RAM. Recréer l'agent recrée une mémoire vide.
+- "recursion_limit" se passe à l'appel, dans la config, pas à "create_agent". La valeur par défaut de la version installée est 10 007, autant dire aucune protection. Fixée à 10 : un appel d'outil coûte 2 étapes, le scénario le plus long en compte environ 7.
+- Phrase pour l'oral : "La boucle de l'agent est un graphe : le modèle choisit un outil, l'outil s'exécute, le modèle relit. J'ai limité cette boucle à 10 étapes pour qu'un agent qui boucle s'arrête."
+
+### Écarts de l'agent et corrections du prompt (07/12)
+
+- Détail dans les sections 5.3 et 5.4 du notebook.
+- Cellule relancée sans recréer l'agent : l'historique contenait déjà le résultat de "search_product", et l'agent l'a réutilisé sans rappeler l'outil. Ce résultat était ambigu, 157 produits dont 3 biscuits rendus : l'agent a répondu sur la pâte à tartiner avec les valeurs de biscuits, et ajouté des affirmations sans source.
+- Ce cas arrive en vrai : dans l'API, le "thread_id" reste le même toute la conversation, et l'utilisateur peut reposer une question.
+- Prompt corrigé avec des règles d'action plutôt que des interdits. Les règles d'action sont mieux suivies, mais chaque version en fait oublier d'autres : appel du mauvais outil, Nutri-Score "C, D ou E" inventé, adresse de source fausse.
+- Trois hypothèses, non vérifiées : modèle de 8 milliards de paramètres trop petit, consignes contradictoires entre le prompt et la docstring de "rag_search_docs", réponses d'Ollama non reproductibles. Test prévu : chaque scénario lancé 3 fois, décompte des règles respectées dans le journal JSONL.
+- Leçon : toujours vérifier les chiffres de l'agent contre la base. Une réponse bien rédigée peut être fausse.
+- Phrase pour l'oral : "J'ai détecté que l'agent mélangeait des produits en comparant ses chiffres à la base. J'ai corrigé le prompt, puis j'ai formulé des hypothèses sur les écarts restants au lieu de conclure sur un seul essai."
+
+### Journalisation (07/12 et 08/12)
+
+- Journal JSONL dans "data/assistant_log.jsonl" : une ligne par échange avec la question, les outils appelés et leurs arguments, la latence, les tokens, la réponse et l'identifiant de la trace MLflow. Premier essai : 22,8 s et 3 301 tokens en entrée pour une question avec un outil.
+- Traces MLflow avec "mlflow.langchain.autolog()", écriture forcée tout de suite.
+- Décision du 08/12 : les traces vont au serveur MLflow du docker-compose, donc dans la même base que les modèles, "mlflow/mlflow.db", dans l'expérience "nutriscope-assistant". Un serveur MLflow ne lit qu'une base, une base séparée demandait un second service dans le docker-compose, jugé trop complexe.
+- Contrepartie : cette base est commitée et les traces contiennent les conversations entières. Surveiller sa taille et supprimer les traces de test depuis l'interface, jamais le fichier, qui garde aussi les runs des modèles cités par l'ADR-001.
+- Phrase pour l'oral : "Chaque échange laisse une ligne JSONL facile à compter, et une trace MLflow détaillée étape par étape. Les deux sont reliées par l'identifiant de la trace."
+
+### Traces de l'assistant et script des modèles (08/12)
+
+- "scripts/log_models_mlflow.py" supprime "mlflow/mlflow.db" à chaque lancement pour repartir d'une base vide. Depuis que les traces de l'assistant vont dans cette base, le script les efface aussi.
+- Perte acceptée : les traces servent à déboguer un échange, pas à être conservées. Le journal JSONL, hors de cette base, garde l'essentiel de chaque échange.
+
+# 08/12/2026 - Le RAG passe dans le code principal (branche feat/rag)
+
+### Découpage de "src/rag/"
+
+- Trois modules, séparés selon le moment où ils tournent. "product_cards.py" écrit les fiches produits quand le parquet nettoyé change. "indexing.py" vectorise le corpus et les fiches dans Chroma quand ils changent. "search.py" rouvre la base et cherche, à chaque question.
+- Un seul module écrit dans la base, "indexing.py". "search.py" ne fait que lire : il rouvre les collections avec "get_collection" et "from_vector_store", sans rien revectoriser. Dans le notebook, relancer la cellule de stockage supprimait et refaisait toute la base.
+- Le modèle d'embeddings est défini une seule fois, dans "indexing.py", et "search.py" l'importe. Avec deux modèles différents, Chroma lève une erreur de dimension, ou pire, rend des résultats faux sans prévenir si les dimensions sont égales.
+- Le modèle est passé en argument à LlamaIndex, et non par la variable globale "Settings", pour que la dépendance soit visible.
+- Les index s'ouvrent une fois au démarrage et sont passés en argument aux fonctions de recherche, comme "load_model" pour le modèle de ML. Ouvrir la base à chaque question coûterait du temps à chaque réponse.
+- Les fiches font foi : "indexing.py" relit les fiches présentes dans le dossier et va chercher leur note dans le parquet.
+- Le score rendu par le connecteur Chroma est exp(-distance). "to_result" le reconvertit en similarité cosinus, l'échelle de toutes les mesures du projet.
+
+### Tests
+
+- Trois fichiers de tests, un par module, comme le reste de "tests/". Sept tests sans Ollama ni base Chroma : fiches, valeurs manquantes, lecture du corpus, conversion du score.
+- La recherche réelle demande Ollama et la base, elle est vérifiée à la main : mêmes scores que dans le notebook.
+
+### Phrases pour l'oral
+
+- "Un seul module écrit dans la base vectorielle, les autres la lisent. La vectorisation se fait une fois, la recherche à chaque question."
+- "Les documents et les questions sont vectorisés par le même modèle, défini à un seul endroit. Sinon, les distances n'ont plus de sens."
+- "Une valeur manquante devient non renseigné dans la fiche, jamais 0, pour que l'assistant ne l'invente pas."
+
+# 08/12/2026 - L'assistant passe dans le code principal (branche feat/assistant)
+
+### Découpage
+
+- "src/products.py" contient "search_product". Il est à la racine de "src/" parce que deux briques l'utilisent : l'assistant et la route "GET /produits/{code}" de l'API du TP 23. Une seule fonction garantit la même fiche pour le même produit.
+- "src/substitution.py" contient le placeholder "suggest_substitutes". Fichier à part parce que le TP 16 demande ce module avec ses tests, et que le moteur sera d'une autre nature qu'une requête SQL. La signature et la forme du résultat sont déjà les bonnes, l'assistant et l'API n'auront pas à changer.
+- "src/assistant/tools.py" : "make_tools" reçoit le parquet et les deux index, et définit les 4 outils à l'intérieur. Chaque outil garde accès à ces valeurs, c'est une fermeture. Le modèle ne voit pas ces arguments et ne peut pas les changer, et un test peut passer un petit parquet.
+- "src/assistant/agent.py" : "make_agent", "start_tracing", "ask" et une discussion en console. "ask" ne fait plus d'affichage, elle rend la ligne du journal, que l'API pourra renvoyer telle quelle. Rien ne contacte Ollama ni MLflow à l'import, pour que les tests passent en CI.
+- "from __future__ import annotations" retiré des nouveaux fichiers : le projet exige Python 3.12, elle ne sert à rien. Elle reste utile dans "src/utils.py", avec "TYPE_CHECKING", pour annoter avec "pd.Series" sans charger pandas.
+
+### Tests
+
+- 10 tests sans Ollama ni Chroma : recherche d'un produit sur un petit parquet, arguments vus par le modèle, outils qui rendent le même résultat que leurs fonctions, agent créé avec ses 4 outils.
+- Les réponses de l'agent dépendent du modèle, elles sont vérifiées par un test réel.
+
+### Test réel
+
+- Fiches : 1000 écrites en 1,5 s. Indexation : 405 morceaux du corpus en 16 s, 1000 fiches en 31 s, 52 s au total. Au même rythme, les 458 409 produits du catalogue demanderaient environ 4 h.
+- Premier lancement bloqué sans message : le conteneur MLflow n'était pas démarré, et "set_experiment" réessaie longtemps avant d'abandonner. À prévoir pour l'API : un message clair quand MLflow ou Ollama ne répondent pas.
+- Conversation de 4 échanges, tous avec un identifiant de trace MLflow. La variable "MLFLOW_ENABLE_ASYNC_TRACE_LOGGING" fixée dans "start_tracing" suffit, pas besoin de la fixer avant l'import de mlflow.
+- Latence : environ 25 s avec un outil, 8 s sans. Un tour avec outil fait deux appels au modèle, un pour choisir l'outil, un pour rédiger. Les tokens en entrée grossissent à chaque tour, de 2 823 à 7 211, parce que tout l'historique est renvoyé au modèle.
+- Choix des outils cohérent et mémoire efficace : "fruits" puis "oui" sont compris dans leur contexte.
+- Règles non respectées : un conseil sans appel à "rag_search_docs", une source non citée après "rag_search_docs", une confiserie notée D présentée comme un fruit, et des fibres annoncées à 0 g alors que la fiche dit "non renseigné". Sur 4 échanges, c'est une observation, pas une mesure. Cela rejoint les hypothèses de la section 5.4 du notebook.
+
+### Phrases pour l'oral
+
+- "search_product est dans un module commun parce que l'assistant et l'API s'en servent. Une seule fonction, une seule réponse pour un même produit."
+- "Les outils reçoivent le parquet et les index par make_tools. Le modèle ne choisit que ses propres arguments, il ne peut pas changer la base interrogée."
+- "Un tour avec outil coûte deux appels au modèle, c'est ce qui explique la latence de 25 secondes, et l'historique renvoyé à chaque tour fait grossir les tokens."
