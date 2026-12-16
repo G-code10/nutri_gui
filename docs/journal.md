@@ -646,3 +646,19 @@ HistGradientBoosting réglé avec Optuna retenu : 0,9548 de F1 macro sur le test
 - Tests : la fixture "products_conn" de "tests/conftest.py" recrée le schéma de la base de test et insère 3 produits avant chaque test. 369 tests passent.
 - Phrase pour l'oral : "Chaque test repart d'un schéma neuf avec les mêmes produits. Le résultat ne dépend ni de l'ordre des tests ni de ce qu'un autre test a écrit dans la base."
 - Installer l'extension sur une base existante, sans la vider, conteneur "postgres" démarré : docker exec -it postgres psql -U postgres -d nutriscope -c "CREATE EXTENSION IF NOT EXISTS unaccent;". Remplacer "postgres" et "nutriscope" si "db.env" définit un autre "POSTGRES_USER" ou "POSTGRES_DB".
+
+### Où stocker le modèle retenu, registry MLflow et GitLab (16/12)
+
+- Constat : un formateur déconseille les fichiers de plus de 2 Mo dans Git. Le modèle retenu, le HistGradientBoosting réglé, pèse 27 Mo d'après l'ADR-001, et chaque réentraînement ajouterait 27 Mo à l'historique. L'ADR-001 dit encore "versionné dans Git", il faut le réviser.
+- Options étudiées : garder le fichier joblib, Git LFS, régénérer le modèle au déploiement, un modèle plus léger, le registry MLflow. Le HistGradientBoosting par défaut passe sous 2 Mo, mais il perd environ 0,03 de score en validation croisée.
+- Avec le registry MLflow : l'API charge "models:/nutriscore@champion" au lieu d'un chemin fixe. Elle dépend alors du serveur MLflow, qui doit être prêt au démarrage, avec un "healthcheck" dans docker-compose. Le serveur a besoin d'un "--default-artifact-root" sur un volume persistant, et le premier déploiement demande un entraînement avant que l'API puisse démarrer.
+- Conséquences dans le code : le "unlink" de "mlflow.db" dans "scripts/log_models_mlflow.py" vide le registre à chaque entraînement, il faudra l'enlever. "mlflow.db" ne pourra plus être commitée. Les tests de l'API utiliseront un petit modèle factice, car la CI n'a pas de serveur MLflow.
+- Piste GitLab : son Model registry accepte le client MLflow, donc le code change peu. Les commits, branches et tags se conservent avec l'import GitLab ou avec "git push --all" puis "--tags". Les artefacts MLflow actuels ne se migrent pas, et il n'existe pas encore de CI à convertir. À vérifier dans la documentation GitLab : l'offre qui inclut le registry, et la compatibilité des traces LangChain.
+- Pas encore tranché : registry MLflow ou GitLab, Git LFS en solution plus simple. À décider avant d'écrire l'API et la CI, puis à reporter dans l'ADR-001 ou dans un nouvel ADR.
+- Phrase pour l'oral : "Le modèle pèse 27 Mo et chaque version resterait dans l'historique Git. Un registry sépare le modèle du code et garde ses versions, mais l'API dépend alors d'un serveur de plus. J'ai pesé les deux avant de choisir."
+
+### À faire
+
+- Décider du stockage du modèle, puis réviser l'ADR-001.
+- Si registry : enlever le "unlink" du script, ajouter le "healthcheck" et le volume des artefacts dans docker-compose.
+- Mesurer l'historique avec "git count-objects -vH" avant une éventuelle migration vers GitLab.
