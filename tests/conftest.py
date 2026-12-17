@@ -4,6 +4,7 @@ import os
 import sys
 from pathlib import Path
 
+import psycopg
 import pytest
 from dotenv import load_dotenv
 from psycopg.conninfo import conninfo_to_dict, make_conninfo
@@ -76,3 +77,38 @@ def isolated_durations_log(tmp_path_factory):
         path = tmp_path_factory.mktemp("durations") / "durations.jsonl"
         patch.setattr(config, "DURATIONS_LOG_PATH", path)
         yield path
+
+
+@pytest.fixture
+def products_conn():
+    """Base de test avec trois produits, dont deux "Comté", le second plus complet, et un yaourt sans fibres renseignées.
+
+    Partagée par les tests de "search_product" et de ses outils. Le schéma est recréé à chaque test, la vraie base n'est jamais touchée.
+    """
+    url = os.environ.get(TEST_URL_ENV)
+    if not url:
+        pytest.skip("TEST_DATABASE_URL absente (base PostgreSQL de test)")
+    conn = psycopg.connect(url, autocommit=True)
+    create_db.create_schema(conn)
+    products = [
+        ("111", "Comté AOP 6 mois", "d", 0.5),
+        ("222", "Comté AOP 12 mois", "d", 0.9),
+        ("333", "Yaourt nature", "a", 0.7),
+    ]
+    nutrients = [
+        ("111", 400.0, 33.0, 21.0, 0.0, 0.8, 0.0, 27.0),
+        ("222", 410.0, 34.0, 22.0, 0.0, 0.9, 0.0, 28.0),
+        ("333", 60.0, 3.0, 2.0, 4.0, 0.1, None, 4.0),   # None devient NULL : fibres non renseignées
+    ]
+    with conn.cursor() as cur:
+        cur.executemany(
+            "INSERT INTO products (code, product_name, nutriscore_grade, completeness) VALUES (%s, %s, %s, %s)",
+            products,
+        )
+        cur.executemany(
+            "INSERT INTO nutrients (code, energy_kcal_100g, fat_100g, saturated_fat_100g, sugars_100g, salt_100g,"
+            " fiber_100g, proteins_100g) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+            nutrients,
+        )
+    yield conn
+    conn.close()

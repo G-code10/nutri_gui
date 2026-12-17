@@ -1,8 +1,11 @@
-"""Enregistre dans MLflow les quatre modèles comparés dans l'ADR-001.
+"""Enregistre dans MLflow les quatre modèles comparés dans l'ADR-001, et sauvegarde le modèle retenu.
 
 Le script réentraîne les modèles une seule fois et range leurs réglages et leurs métriques dans une base SQLite du
-dépôt. L'interface MLflow affiche ensuite les résultats sans rien réentraîner. Les modèles eux-mêmes ne sont pas
-enregistrés.
+dépôt. L'interface MLflow affiche ensuite les résultats sans rien réentraîner.
+
+Seul le modèle retenu est sauvegardé, avec joblib, dans models/nutriscore_hgb.joblib. Son chemin est noté dans son
+run MLflow, pour savoir de quel entraînement vient le fichier. Les trois autres ne sont pas gardés, la forêt
+aléatoire pèserait 883 Mo.
 
 Chaque lancement supprime l'ancienne base mlflow/mlflow.db avant d'enregistrer, donc le script se relance à volonté.
 Si le conteneur MLflow tourne, le redémarrer ensuite pour qu'il relise la nouvelle base.
@@ -11,6 +14,7 @@ Usage, depuis la racine du dépôt :
     python -m scripts.log_models_mlflow
 """
 
+import joblib
 import mlflow
 from sklearn.ensemble import HistGradientBoostingClassifier, RandomForestClassifier
 from xgboost import XGBClassifier
@@ -34,6 +38,7 @@ DB_PATH = MLFLOW_DIR / "mlflow.db"
 TRACKING_URI = f"sqlite:///{DB_PATH}"
 EXPERIMENT = "nutriscore-modeles"
 N_JOBS = -1   # tous les coeurs
+RETAINED_MODEL = "hist_gradient_boosting_tuned"   # décision de l'ADR-001
 
 # Les quatre options de l'ADR-001, avec exactement les réglages du tableau comparatif
 MODELS = {
@@ -70,6 +75,10 @@ def main() -> None:
             mlflow.log_metrics({f"test_{key}": value for key, value in test_summary.items()})
             mlflow.log_metric("model_size_mb", model_size_mb(fitted))
             mlflow.log_metric("single_call_latency_ms", single_call_latency_ms(fitted, X_test))
+            if name == RETAINED_MODEL:
+                config.MODELS_DIR.mkdir(exist_ok=True)
+                joblib.dump(fitted, config.NUTRISCORE_MODEL_PATH)
+                mlflow.log_param("saved_model", config.NUTRISCORE_MODEL_PATH.relative_to(config.ROOT).as_posix())
         print(f"{name} : enregistré")
 
 

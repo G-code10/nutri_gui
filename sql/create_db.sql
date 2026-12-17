@@ -15,6 +15,11 @@
 --   grade_not_applicable, saturated_fat_100g_missing, energy_kcal_100g_missing.
 -- ============================================================================
 
+-- unaccent retire les accents : la recherche par nom de search_product trouve
+-- "Comté" quand on tape "comte". Une extension n'est pas une table, le DROP
+-- ci-dessous ne la supprime pas, d'où le IF NOT EXISTS.
+CREATE EXTENSION IF NOT EXISTS unaccent;
+
 -- On supprime d'abord les tables qui dépendent des autres
 DROP TABLE IF EXISTS product_categories CASCADE;
 DROP TABLE IF EXISTS nutrients CASCADE;

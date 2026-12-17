@@ -29,6 +29,7 @@ Nous retenons HistGradientBoosting avec les réglages trouvés par Optuna pour l
 - La taille de 27 Mo reste raisonnable pour un modèle chargé dans l'API. La forêt aléatoire, avec 883 Mo, est écartée sur ce seul critère.
 - La latence unitaire de 35,8 ms est trois fois celle de XGBoost mais reste acceptable pour une API qui répond à un produit à la fois.
 - Le réentraînement coûte 54 s, contre 9 s pour le modèle par défaut. C'est supportable pour un réentraînement occasionnel.
+- Le pipeline retenu, entraîné sur le train, est sauvegardé avec joblib dans models/nutriscore_hgb.joblib et versionné dans Git. Ses 27 Mo restent sous la limite de 50 Mo. Son run MLflow note ce chemin, ce qui relie le fichier à ses réglages et à ses métriques. L'API le charge avec "load_model" de "src/ml/predict.py", sans dépendre de MLflow.
 - Le modèle garde des limites connues : les boissons, les fromages et les matières grasses ont un barème à part que les features ne portent pas, voir la note de limites.
 
 ## Révision

@@ -486,19 +486,179 @@ HistGradientBoosting réglé avec Optuna retenu : 0,9548 de F1 macro sur le test
 - Cellule 42 : vérifier le 153 kJ sur la fiche Open Food Facts.
 - Les temps de la cellule de l'ADR changent à chaque exécution, les chiffres de l'ADR sont ceux de la dernière sortie.
 
-# 07/12/2026 - TP 16 Segmentation et substitution, préparation
-
-### Constats
-
-- La règle "bio d'abord" du moteur de substitution a besoin de "labels_tags". Cette colonne existe dans la source "data/food.parquet", sous le même nom et déjà sous forme de liste. Elle n'est pas dans "SELECT_SQL" de "src/extract.py", donc aucun parquet en aval ne l'a.
-- Environ 145 000 produits vendus en France portent une étiquette bio dans la source, sur 1,25 million.
-- "src/substitution.py" et "tests/test_substitution.py" ne sont pas fournis, ils seront à écrire.
+# 07/12/2026 - Sauvegarde du modèle retenu et prédiction d'un produit
 
 ### Décisions
 
-- Ajouter "labels_tags" au pipeline plutôt que de le joindre seulement dans le notebook, parce que "suggest_substitutes" servira à l'API du TP 23 et devra trouver l'information dans les données du projet.
-- Fichiers à reprendre : "SELECT_SQL" et "COLUMNS" dans "extract.py", "schema.py", "convert_parquet.py" et leurs tests, puis relancer le pipeline.
-- Profiter de cette reprise pour exclure les boissons alcoolisées, comme prévu au TP 15.
-- Les boissons alcoolisées seront exclues dès "convert_parquet.py", pour qu'elles disparaissent de tous les parquets en aval, export du modèle compris. Le filtre réutilisera la constante "ALCOHOL_GROUP" de "src/cleaning.py" au lieu de réécrire le texte du tag.
-- Les boissons alcoolisées restent dans PostgreSQL. Si un utilisateur scanne une bouteille, l'API pourra répondre que le produit n'est pas concerné par le Nutri-Score, au lieu de répondre qu'il n'existe pas. Elles ne sortent qu'à partir des parquets, qui servent au modèle et à la substitution.
-- Chiffres du nettoyage du 16/11 : 4 779 boissons alcoolisées, dont 4 716 marquées "grade_not_applicable" et 52 avec une note, sans doute des erreurs de saisie.
+- Le HistGradientBoosting réglé est sauvegardé avec joblib dans "models/nutriscore_hgb.joblib", un chemin fixe versionné dans Git. MLflow garde les réglages et les métriques, et note le chemin du fichier dans le run du modèle retenu.
+- Option écartée : sauvegarder le modèle dans MLflow avec "mlflow.sklearn.log_model". L'API aurait dû retrouver l'identifiant du run et dépendre de MLflow. Le script supprime aussi "mlflow.db" à chaque lancement, sans supprimer les artefacts.
+- Seul le modèle retenu est sauvegardé. Ses 27 Mo restent sous la limite de 50 Mo du TP 15, la forêt aléatoire en ferait 883.
+- Le modèle sauvegardé est celui entraîné sur le train seul, c'est exactement celui dont l'ADR-001 donne les chiffres.
+- "src/ml/predict.py" : "load_model" charge le fichier une seule fois, "predict_grade" prend un produit en dictionnaire et renvoie une lettre. Une feature absente devient une valeur manquante, remplacée par la médiane du train dans le pipeline.
+- Doublon de "mlflow" retiré de "requirements.txt", "xgboost" ajouté au tableau de la stack dans CLAUDE.md.
+
+### À reprendre
+
+- Lancer "python -m scripts.log_models_mlflow" pour produire le fichier, vérifier sa taille et le commiter.
+
+### Phrases pour l'oral
+
+- "Je sauvegarde tout le pipeline, préparation comprise, pour que les données soient transformées de la même façon à l'entraînement et en production."
+- "Le modèle est un fichier joblib à un chemin fixe, que l'API charge une fois au démarrage. MLflow note ce chemin dans le run, ce qui me permet de dire avec quels réglages et quelles données il a été obtenu."
+- "joblib repose sur pickle, qui peut exécuter du code au chargement. Je ne charge que mes propres modèles, avec la version de scikit-learn figée dans requirements.txt."
+- "La médiane est apprise sur le train seulement, mais appliquée à toutes les données, y compris en production. L'indicateur de manquant garde l'information que la valeur était absente."
+- "Je n'apprends la médiane que sur le train, sinon les valeurs du test participeraient à la préparation et mon score de test serait trop optimiste. C'est une fuite de données."
+- "Je ne prédis que pour les produits qui remplissent les mêmes conditions que mes données d'entraînement. Les 7 nutriments obligatoires n'ont jamais manqué dans le train, donc je refuse de prédire s'il en manque un, plutôt que de renvoyer une note inventée."
+
+### À reprendre, suite
+
+- "predict_grade" accepte un produit sans l'un des 7 nutriments obligatoires et le remplace par la médiane, sans indicateur, puisque ces colonnes ne manquent jamais dans le train. À corriger : lever ValueError si l'un d'eux manque, avec un test.
+- Fait le 07/12 : "predict_grade" lève ValueError si l'un des 7 nutriments obligatoires est absent ou vaut None, avec deux tests. Raison concrète : le règlement INCO impose ces 7 valeurs sur l'étiquette, mais un scan peut échouer, une photo floue ou le mauvais côté de l'emballage. L'application pourra demander de reprendre la photo au lieu d'afficher une note inventée.
+- "J'écris "is None" et pas "not", parce que 0 g de sucre est une vraie valeur et ne doit pas être confondu avec une valeur absente."
+- Le script sera lancé depuis la machine personnelle : celle de la formation n'a pas le même "food.parquet" ni le même export de features. Vérifier que l'export est bien celui de l'ADR-001, 459 558 produits, sinon les chiffres du run ne correspondront plus à l'ADR.
+
+### Ordre des opérations avant de commiter le modèle (07/12)
+
+- Le modèle sauvegardé dépend de l'export. Deux étapes en attente vont produire un nouvel export, avec d'autres produits et un autre split : la décision sur les codes-barres hors norme et la relance "python -m nutriscope.pipeline all --docs".
+- Ordre retenu : décider pour les codes-barres, relancer le pipeline, nouvel export, puis "python -m scripts.log_models_mlflow" avec les réglages Optuna déjà trouvés, sans refaire la recherche. Mettre à jour les chiffres de l'ADR-001, et seulement ensuite commiter "models/nutriscore_hgb.joblib".
+- D'ici là, le script peut être lancé pour vérifier que tout fonctionne, mais le fichier n'est pas commité. Raison : chaque version d'un fichier de 27 Mo reste dans l'historique Git, et un modèle commité trop tôt ne correspondrait plus à l'ADR.
+
+### TP 21 : "substituer" en placeholder (07/12)
+
+- Le TP 16, qui doit fournir la substitution, n'est pas encore fait. L'outil "substituer" sera donc un placeholder dans l'agent du TP 21.
+- Il garde la signature et la forme de résultat prévues, et rend un statut explicite "non disponible" au lieu d'une fausse proposition. L'agent peut ainsi dire qu'il ne sait pas encore proposer mieux, sans rien inventer.
+- Le scénario "propose mieux" sera rejoué quand le TP 16 sera fait.
+- Phrase pour l'oral : "J'ai branché la substitution sous forme de placeholder pour construire et tester l'agent sans attendre le TP 16. Il renvoie un statut clair, l'agent n'invente donc pas de produit."
+
+### TP 21 : produit ambigu (07/12)
+
+- Quand "search_product" rend le statut "ambigu", l'agent montre les produits trouvés et demande à l'utilisateur lequel il veut. Il ne choisit pas à sa place.
+- Il signale aussi le total, car seuls les premiers résultats sont rendus, par exemple 3 sur 19 pour "comte AOP 6 mois".
+- Consigne à écrire dans le prompt système de l'agent.
+- Phrase pour l'oral : "Quand plusieurs produits correspondent, l'assistant les propose et demande de préciser. Choisir au hasard donnerait une réponse juste sur le mauvais produit."
+
+# 07/12/2026 et 08/12/2026 - Agent de l'assistant (TP 21, sections 4 à 6)
+
+### Déclaration des outils (07/12)
+
+- Quatre outils déclarés avec "@tool" : "search_product", "suggest_substitutes" en placeholder, "rag_search_docs" et "rag_search_products". Chaque outil est une petite fonction qui appelle la fonction déjà testée, la logique reste à un seul endroit.
+- Le modèle voit le nom, la docstring et les arguments typés de chaque outil. Les docstrings des outils sont donc écrites pour le modèle : quand utiliser l'outil, comment remplir chaque argument.
+- Un argument mal rempli ne fait pas planter l'outil. Par exemple "A ou B" dans "grade" ne correspond à aucune note et rend une liste vide, et l'agent conclut à tort qu'aucun produit n'existe.
+- Phrase pour l'oral : "Les docstrings de mes outils sont des consignes pour le modèle. C'est en les lisant qu'il choisit l'outil et remplit les arguments."
+
+### Agent, mémoire courte et limite d'étapes (07/12)
+
+- "create_agent" assemble le modèle, les outils et le prompt système. Il rend un graphe LangGraph, "CompiledStateGraph" : une étape modèle, une étape outils, et la liste des messages qui circule entre les deux. L'agent s'arrête quand le modèle répond sans demander d'outil.
+- "InMemorySaver" garde l'historique de chaque "thread_id", en RAM. Recréer l'agent recrée une mémoire vide.
+- "recursion_limit" se passe à l'appel, dans la config, pas à "create_agent". La valeur par défaut de la version installée est 10 007, autant dire aucune protection. Fixée à 10 : un appel d'outil coûte 2 étapes, le scénario le plus long en compte environ 7.
+- Phrase pour l'oral : "La boucle de l'agent est un graphe : le modèle choisit un outil, l'outil s'exécute, le modèle relit. J'ai limité cette boucle à 10 étapes pour qu'un agent qui boucle s'arrête."
+
+### Écarts de l'agent et corrections du prompt (07/12)
+
+- Détail dans les sections 5.3 et 5.4 du notebook.
+- Cellule relancée sans recréer l'agent : l'historique contenait déjà le résultat de "search_product", et l'agent l'a réutilisé sans rappeler l'outil. Ce résultat était ambigu, 157 produits dont 3 biscuits rendus : l'agent a répondu sur la pâte à tartiner avec les valeurs de biscuits, et ajouté des affirmations sans source.
+- Ce cas arrive en vrai : dans l'API, le "thread_id" reste le même toute la conversation, et l'utilisateur peut reposer une question.
+- Prompt corrigé avec des règles d'action plutôt que des interdits. Les règles d'action sont mieux suivies, mais chaque version en fait oublier d'autres : appel du mauvais outil, Nutri-Score "C, D ou E" inventé, adresse de source fausse.
+- Trois hypothèses, non vérifiées : modèle de 8 milliards de paramètres trop petit, consignes contradictoires entre le prompt et la docstring de "rag_search_docs", réponses d'Ollama non reproductibles. Test prévu : chaque scénario lancé 3 fois, décompte des règles respectées dans le journal JSONL.
+- Leçon : toujours vérifier les chiffres de l'agent contre la base. Une réponse bien rédigée peut être fausse.
+- Phrase pour l'oral : "J'ai détecté que l'agent mélangeait des produits en comparant ses chiffres à la base. J'ai corrigé le prompt, puis j'ai formulé des hypothèses sur les écarts restants au lieu de conclure sur un seul essai."
+
+### Journalisation (07/12 et 08/12)
+
+- Journal JSONL dans "data/assistant_log.jsonl" : une ligne par échange avec la question, les outils appelés et leurs arguments, la latence, les tokens, la réponse et l'identifiant de la trace MLflow. Premier essai : 22,8 s et 3 301 tokens en entrée pour une question avec un outil.
+- Traces MLflow avec "mlflow.langchain.autolog()", écriture forcée tout de suite.
+- Décision du 08/12 : les traces vont au serveur MLflow du docker-compose, donc dans la même base que les modèles, "mlflow/mlflow.db", dans l'expérience "nutriscope-assistant". Un serveur MLflow ne lit qu'une base, une base séparée demandait un second service dans le docker-compose, jugé trop complexe.
+- Contrepartie : cette base est commitée et les traces contiennent les conversations entières. Surveiller sa taille et supprimer les traces de test depuis l'interface, jamais le fichier, qui garde aussi les runs des modèles cités par l'ADR-001.
+- Phrase pour l'oral : "Chaque échange laisse une ligne JSONL facile à compter, et une trace MLflow détaillée étape par étape. Les deux sont reliées par l'identifiant de la trace."
+
+### Traces de l'assistant et script des modèles (08/12)
+
+- "scripts/log_models_mlflow.py" supprime "mlflow/mlflow.db" à chaque lancement pour repartir d'une base vide. Depuis que les traces de l'assistant vont dans cette base, le script les efface aussi.
+- Perte acceptée : les traces servent à déboguer un échange, pas à être conservées. Le journal JSONL, hors de cette base, garde l'essentiel de chaque échange.
+
+# 08/12/2026 - Le RAG passe dans le code principal (branche feat/rag)
+
+### Découpage de "src/rag/"
+
+- Trois modules, séparés selon le moment où ils tournent. "product_cards.py" écrit les fiches produits quand le parquet nettoyé change. "indexing.py" vectorise le corpus et les fiches dans Chroma quand ils changent. "search.py" rouvre la base et cherche, à chaque question.
+- Un seul module écrit dans la base, "indexing.py". "search.py" ne fait que lire : il rouvre les collections avec "get_collection" et "from_vector_store", sans rien revectoriser. Dans le notebook, relancer la cellule de stockage supprimait et refaisait toute la base.
+- Le modèle d'embeddings est défini une seule fois, dans "indexing.py", et "search.py" l'importe. Avec deux modèles différents, Chroma lève une erreur de dimension, ou pire, rend des résultats faux sans prévenir si les dimensions sont égales.
+- Le modèle est passé en argument à LlamaIndex, et non par la variable globale "Settings", pour que la dépendance soit visible.
+- Les index s'ouvrent une fois au démarrage et sont passés en argument aux fonctions de recherche, comme "load_model" pour le modèle de ML. Ouvrir la base à chaque question coûterait du temps à chaque réponse.
+- Les fiches font foi : "indexing.py" relit les fiches présentes dans le dossier et va chercher leur note dans le parquet.
+- Le score rendu par le connecteur Chroma est exp(-distance). "to_result" le reconvertit en similarité cosinus, l'échelle de toutes les mesures du projet.
+
+### Tests
+
+- Trois fichiers de tests, un par module, comme le reste de "tests/". Sept tests sans Ollama ni base Chroma : fiches, valeurs manquantes, lecture du corpus, conversion du score.
+- La recherche réelle demande Ollama et la base, elle est vérifiée à la main : mêmes scores que dans le notebook.
+
+### Phrases pour l'oral
+
+- "Un seul module écrit dans la base vectorielle, les autres la lisent. La vectorisation se fait une fois, la recherche à chaque question."
+- "Les documents et les questions sont vectorisés par le même modèle, défini à un seul endroit. Sinon, les distances n'ont plus de sens."
+- "Une valeur manquante devient non renseigné dans la fiche, jamais 0, pour que l'assistant ne l'invente pas."
+
+# 08/12/2026 - L'assistant passe dans le code principal (branche feat/assistant)
+
+### Découpage
+
+- "src/products.py" contient "search_product". Il est à la racine de "src/" parce que deux briques l'utilisent : l'assistant et la route "GET /produits/{code}" de l'API du TP 23. Une seule fonction garantit la même fiche pour le même produit.
+- "src/substitution.py" contient le placeholder "suggest_substitutes". Fichier à part parce que le TP 16 demande ce module avec ses tests, et que le moteur sera d'une autre nature qu'une requête SQL. La signature et la forme du résultat sont déjà les bonnes, l'assistant et l'API n'auront pas à changer.
+- "src/assistant/tools.py" : "make_tools" reçoit le parquet et les deux index, et définit les 4 outils à l'intérieur. Chaque outil garde accès à ces valeurs, c'est une fermeture. Le modèle ne voit pas ces arguments et ne peut pas les changer, et un test peut passer un petit parquet.
+- "src/assistant/agent.py" : "make_agent", "start_tracing", "ask" et une discussion en console. "ask" ne fait plus d'affichage, elle rend la ligne du journal, que l'API pourra renvoyer telle quelle. Rien ne contacte Ollama ni MLflow à l'import, pour que les tests passent en CI.
+- "from __future__ import annotations" retiré des nouveaux fichiers : le projet exige Python 3.12, elle ne sert à rien. Elle reste utile dans "src/utils.py", avec "TYPE_CHECKING", pour annoter avec "pd.Series" sans charger pandas.
+
+### Tests
+
+- 10 tests sans Ollama ni Chroma : recherche d'un produit sur un petit parquet, arguments vus par le modèle, outils qui rendent le même résultat que leurs fonctions, agent créé avec ses 4 outils.
+- Les réponses de l'agent dépendent du modèle, elles sont vérifiées par un test réel.
+
+### Test réel
+
+- Fiches : 1000 écrites en 1,5 s. Indexation : 405 morceaux du corpus en 16 s, 1000 fiches en 31 s, 52 s au total. Au même rythme, les 458 409 produits du catalogue demanderaient environ 4 h.
+- Premier lancement bloqué sans message : le conteneur MLflow n'était pas démarré, et "set_experiment" réessaie longtemps avant d'abandonner. À prévoir pour l'API : un message clair quand MLflow ou Ollama ne répondent pas.
+- Conversation de 4 échanges, tous avec un identifiant de trace MLflow. La variable "MLFLOW_ENABLE_ASYNC_TRACE_LOGGING" fixée dans "start_tracing" suffit, pas besoin de la fixer avant l'import de mlflow.
+- Latence : environ 25 s avec un outil, 8 s sans. Un tour avec outil fait deux appels au modèle, un pour choisir l'outil, un pour rédiger. Les tokens en entrée grossissent à chaque tour, de 2 823 à 7 211, parce que tout l'historique est renvoyé au modèle.
+- Choix des outils cohérent et mémoire efficace : "fruits" puis "oui" sont compris dans leur contexte.
+- Règles non respectées : un conseil sans appel à "rag_search_docs", une source non citée après "rag_search_docs", une confiserie notée D présentée comme un fruit, et des fibres annoncées à 0 g alors que la fiche dit "non renseigné". Sur 4 échanges, c'est une observation, pas une mesure. Cela rejoint les hypothèses de la section 5.4 du notebook.
+
+### Phrases pour l'oral
+
+- "search_product est dans un module commun parce que l'assistant et l'API s'en servent. Une seule fonction, une seule réponse pour un même produit."
+- "Les outils reçoivent le parquet et les index par make_tools. Le modèle ne choisit que ses propres arguments, il ne peut pas changer la base interrogée."
+- "Un tour avec outil coûte deux appels au modèle, c'est ce qui explique la latence de 25 secondes, et l'historique renvoyé à chaque tour fait grossir les tokens."
+
+### Recherche par nom et index B-tree (09/12)
+
+- Constat : "search_product" lit le Parquet, alors que la piste du 02/12 veut une API qui ne lit que PostgreSQL et Chroma. La décision du TP 22 dit encore l'inverse, à trancher avant de modifier le code.
+- Par code, PostgreSQL trouve la ligne grâce à l'index B-tree de la clé primaire. DuckDB parcourt le fichier faute d'index.
+- Par nom, "LIKE '%comté%'" ne peut pas utiliser un index B-tree, trié par le début du texte. "LIKE 'comté%'" le pourrait, mais raterait "AOP comté". Il faut donc chercher partout dans le nom, et les deux moteurs lisent toutes les lignes.
+- Phrase pour l'oral : "Un index B-tree est trié par le début du texte. Il sert pour une recherche par code ou par début de nom, pas pour un nom cherché au milieu, comme comté dans AOP comté. Pour la recherche par nom, PostgreSQL et DuckDB lisent tout, l'avantage de PostgreSQL est la recherche par code."
+- Si la recherche par nom est trop lente : une colonne "search_name", le nom sans majuscules ni accents calculé au chargement, avec un index trigramme "pg_trgm" dessus. Tâche ajoutée à "docs/todo.md", à mesurer avant de décider.
+- Phrase pour l'oral : "Un index trigramme découpe les noms en morceaux de 3 lettres. Il retrouve un mot même au milieu du nom, ce qu'un B-tree ne sait pas faire. Je ne l'ajouterai que si la mesure montre que la recherche est trop lente."
+
+### search_product lit PostgreSQL (09/12)
+
+- "search_product" reçoit une connexion psycopg au lieu du parquet. Jointure "products" et "nutrients", "unaccent" pour ignorer les accents. L'extension est ajoutée en tête de "sql/create_db.sql", et "IF NOT EXISTS" permet de l'installer sur la base existante sans la vider.
+- La connexion est ouverte une seule fois dans "main" de "agent.py", puis passée à "make_tools".
+- Phrase pour l'oral : "Le nom tapé par l'utilisateur n'entre jamais dans le texte SQL. Il passe en paramètre, psycopg l'envoie à part, et PostgreSQL le traite comme une donnée. Les f-strings de la requête ne contiennent que des morceaux écrits dans mon code."
+- Tests : la fixture "products_conn" de "tests/conftest.py" recrée le schéma de la base de test et insère 3 produits avant chaque test. 369 tests passent.
+- Phrase pour l'oral : "Chaque test repart d'un schéma neuf avec les mêmes produits. Le résultat ne dépend ni de l'ordre des tests ni de ce qu'un autre test a écrit dans la base."
+- Installer l'extension sur une base existante, sans la vider, conteneur "postgres" démarré : docker exec -it postgres psql -U postgres -d nutriscope -c "CREATE EXTENSION IF NOT EXISTS unaccent;". Remplacer "postgres" et "nutriscope" si "db.env" définit un autre "POSTGRES_USER" ou "POSTGRES_DB".
+
+### Où stocker le modèle retenu, registry MLflow et GitLab (16/12)
+
+- Constat : un formateur déconseille les fichiers de plus de 2 Mo dans Git. Le modèle retenu, le HistGradientBoosting réglé, pèse 27 Mo d'après l'ADR-001, et chaque réentraînement ajouterait 27 Mo à l'historique. L'ADR-001 dit encore "versionné dans Git", il faut le réviser.
+- Options étudiées : garder le fichier joblib, Git LFS, régénérer le modèle au déploiement, un modèle plus léger, le registry MLflow. Le HistGradientBoosting par défaut passe sous 2 Mo, mais il perd environ 0,03 de score en validation croisée.
+- Avec le registry MLflow : l'API charge "models:/nutriscore@champion" au lieu d'un chemin fixe. Elle dépend alors du serveur MLflow, qui doit être prêt au démarrage, avec un "healthcheck" dans docker-compose. Le serveur a besoin d'un "--default-artifact-root" sur un volume persistant, et le premier déploiement demande un entraînement avant que l'API puisse démarrer.
+- Conséquences dans le code : le "unlink" de "mlflow.db" dans "scripts/log_models_mlflow.py" vide le registre à chaque entraînement, il faudra l'enlever. "mlflow.db" ne pourra plus être commitée. Les tests de l'API utiliseront un petit modèle factice, car la CI n'a pas de serveur MLflow.
+- Piste GitLab : son Model registry accepte le client MLflow, donc le code change peu. Les commits, branches et tags se conservent avec l'import GitLab ou avec "git push --all" puis "--tags". Les artefacts MLflow actuels ne se migrent pas, et il n'existe pas encore de CI à convertir. À vérifier dans la documentation GitLab : l'offre qui inclut le registry, et la compatibilité des traces LangChain.
+- Pas encore tranché : registry MLflow ou GitLab, Git LFS en solution plus simple. À décider avant d'écrire l'API et la CI, puis à reporter dans l'ADR-001 ou dans un nouvel ADR.
+- Phrase pour l'oral : "Le modèle pèse 27 Mo et chaque version resterait dans l'historique Git. Un registry sépare le modèle du code et garde ses versions, mais l'API dépend alors d'un serveur de plus. J'ai pesé les deux avant de choisir."
+
+### À faire
+
+- Décider du stockage du modèle, puis réviser l'ADR-001.
+- Si registry : enlever le "unlink" du script, ajouter le "healthcheck" et le volume des artefacts dans docker-compose.
+- Mesurer l'historique avec "git count-objects -vH" avant une éventuelle migration vers GitLab.
