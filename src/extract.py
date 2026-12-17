@@ -44,13 +44,14 @@ NESTED_MARKER = "nutriments"   # colonne propre à la source imbriquée
 NESTED = "imbriquée"
 FLAT = "aplatie"
 
-# Liste du SELECT : requête de la carto 3.2.2, complétée de additives_n et created_t (TP 12)
+# Liste du SELECT : requête de la carto 3.2.2, complétée de additives_n et created_t (TP 12) puis de labels_tags (TP 16)
 SELECT_SQL = """
     SELECT
         t.code,
         t.product_name[1].text AS product_name,
         NULLIF(t.brands, '') AS brands,
         t.categories_tags,
+        t.labels_tags,
         t.compared_to_category AS main_category,
         t.food_groups_tags[1] AS food_groups_tag_1,
         t.food_groups_tags[2] AS food_groups_tag_2,
@@ -84,7 +85,7 @@ SELECT_SQL = """
 
 # Colonnes produites, dans l'ordre du SELECT (référence pour les tests et les scripts en aval)
 COLUMNS = [
-    "code", "product_name", "brands", "categories_tags", "main_category", "food_groups_tag_1",
+    "code", "product_name", "brands", "categories_tags", "labels_tags", "main_category", "food_groups_tag_1",
     "food_groups_tag_2", "allergens", "ingredients_text", "additives_n", "nova_group", "nutriscore_score",
     "nutriscore_grade", "serving_size", "completeness", "created_t", "last_modified_t",
     "energy_kcal_100g", "energy_kj_100g", "fat_100g", "saturated_fat_100g", "carbohydrates_100g",

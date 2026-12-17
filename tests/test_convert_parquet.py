@@ -167,16 +167,41 @@ def test_missing_source_raises(tmp_path):
 
 @pytest.mark.skipif(not SAMPLE_RAW.exists(), reason="data/raw/sample_raw.parquet absent (python -m scripts.make_sample_raw)")
 def test_sample_conversion_keeps_clean_rows(tmp_path):
-    """Sur l'échantillon réel nettoyé : toutes les lignes sont conservées, codes uniques, une ligne par rayon."""
+    """Sur l'échantillon réel nettoyé : toutes les lignes sont conservées sauf l'alcool, codes uniques, une ligne par rayon."""
     clean_df, _ = cleaning.clean(pd.read_parquet(SAMPLE_RAW))
     source = tmp_path / "products_clean.parquet"
     clean_df.to_parquet(source, index=False)
     output = tmp_path / "products"
-    assert cp.convert(source, output) == len(clean_df)
+    not_alcohol = clean_df["food_groups_tag_1"].ne(cleaning.ALCOHOL_GROUP) | clean_df["food_groups_tag_1"].isna()
+    assert cp.convert(source, output) == not_alcohol.sum()
     df = _read(output)
     assert df["code"].is_unique
     folders = {p.name.removeprefix("aisle=") for p in output.iterdir() if p.is_dir()}
     assert folders == set(df["aisle"])
+
+
+def test_alcoholic_beverages_are_left_out(tmp_path):
+    """Les boissons alcoolisées n'entrent pas dans le Parquet, mais un produit sans rayon y reste."""
+    df = _clean_frame()
+    df["food_groups_tag_1"] = [cleaning.ALCOHOL_GROUP, "en:fruits-and-vegetables", None, "en:sugary-snacks"]
+    source = tmp_path / "products_clean.parquet"
+    df.to_parquet(source, index=False)
+    output = tmp_path / "products"
+    assert cp.convert(source, output) == 3
+    assert "0012345678905" not in set(_read(output)["code"])
+    assert not (output / "aisle=en-alcoholic-beverages").exists()
+
+
+def test_labels_tags_are_kept_as_a_list(tmp_path):
+    """Le Parquet garde labels_tags sous forme de liste, pour repérer le bio."""
+    df = _clean_frame()
+    df["labels_tags"] = [["en:organic", "en:eu-organic"], [], ["en:organic"], None]
+    source = tmp_path / "products_clean.parquet"
+    df.to_parquet(source, index=False)
+    output = tmp_path / "products"
+    cp.convert(source, output)
+    result = _read(output).set_index("code")
+    assert list(result.loc["0012345678905", "labels_tags"]) == ["en:organic", "en:eu-organic"]
 
 
 def test_conversion_logs_its_duration(clean_parquet, tmp_path):

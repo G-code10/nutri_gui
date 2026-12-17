@@ -29,7 +29,7 @@ def raw_product(index: int) -> dict:
     """Produit brut utilisable n° index, avec toutes les colonnes de l'extraction ; grades a à e en alternance."""
     return {
         "code": f"{index:013d}", "product_name": f"Produit {index}", "brands": f"Marque {index % 3}",
-        "categories_tags": ["en:snacks"], "main_category": "en:snacks",
+        "categories_tags": ["en:snacks"], "labels_tags": ["en:organic"], "main_category": "en:snacks",
         "food_groups_tag_1": ["en:beverages", "en:sugary-snacks", None][index % 3],
         "food_groups_tag_2": ["en:sweetened-beverages", "en:biscuits-and-cakes", None][index % 3],
         "allergens": "", "ingredients_text": "sucre", "additives_n": 1, "nova_group": 4, "nutriscore_score": 5,

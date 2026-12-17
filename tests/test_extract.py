@@ -16,7 +16,7 @@ FAKE_OFF_SQL = """
     COPY (
         SELECT * FROM (VALUES
             ('0123456789012',
-             [{'lang': 'fr', 'text': 'Biscuit'}], 'MarqueA', ['en:snacks'], 'en:biscuits',
+             [{'lang': 'fr', 'text': 'Biscuit'}], 'MarqueA', ['en:snacks'], ['en:organic'], 'en:biscuits',
              ['en:sugary-snacks', 'en:biscuits-and-cakes'], ['en:gluten', 'en:milk'],
              [{'lang': 'fr', 'text': 'farine, sucre'}], 2, 4, 18, 'e', '30 g', 0.8::FLOAT,
              1600000000::BIGINT, 1700000000::BIGINT, ['en:france'],
@@ -24,18 +24,18 @@ FAKE_OFF_SQL = """
               {'name': 'fat', '100g': 20.0::FLOAT}, {'name': 'sugars', '100g': 30.0::FLOAT},
               {'name': 'salt', '100g': 0.5::FLOAT}]),
             ('5400000000001',
-             [{'lang': 'fr', 'text': 'Eau'}], '', ['en:waters'], 'en:waters',
+             [{'lang': 'fr', 'text': 'Eau'}], '', ['en:waters'], [], 'en:waters',
              ['en:beverages'], [],
              [{'lang': 'fr', 'text': 'eau'}], 0, 1, 0, 'a', NULL, 0.5::FLOAT,
              1600000001::BIGINT, 1700000001::BIGINT, ['en:belgium'],
              [{'name': 'energy-kcal', '100g': 0.0::FLOAT}]),
             ('3000000000002',
-             [{'lang': 'fr', 'text': 'Pomme'}], 'MarqueB', ['en:fruits'], 'en:apples',
+             [{'lang': 'fr', 'text': 'Pomme'}], 'MarqueB', ['en:fruits'], ['fr:ab-agriculture-biologique'], 'en:apples',
              ['en:fruits-and-vegetables'], [],
              NULL, NULL, 1, -5, 'a', NULL, 0.6::FLOAT,
              1600000002::BIGINT, 1700000002::BIGINT, ['en:france', 'en:belgium'],
              [{'name': 'energy', '100g': 218.0::FLOAT}])
-        ) AS v(code, product_name, brands, categories_tags, compared_to_category, food_groups_tags,
+        ) AS v(code, product_name, brands, categories_tags, labels_tags, compared_to_category, food_groups_tags,
                allergens_tags, ingredients_text, additives_n, nova_group, nutriscore_score, nutriscore_grade,
                serving_size, completeness, created_t, last_modified_t, countries_tags, nutriments)
     ) TO '{path}' (FORMAT PARQUET)

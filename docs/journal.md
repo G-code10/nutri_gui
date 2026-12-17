@@ -679,3 +679,24 @@ HistGradientBoosting réglé avec Optuna retenu : 0,9548 de F1 macro sur le test
 - Décider du stockage du modèle, puis réviser l'ADR-001.
 - Si registry : enlever le "unlink" du script, ajouter le "healthcheck" et le volume des artefacts dans docker-compose.
 - Mesurer l'historique avec "git count-objects -vH" avant une éventuelle migration vers GitLab.
+
+# 17/12/2026 - TP 16, reprise du pipeline avant le notebook
+
+### Fait
+
+- "labels_tags" ajouté dans "SELECT_SQL" et "COLUMNS" de "src/extract.py", dans "COLUMN_SPECS" de "src/storage/convert_parquet.py" et dans "src/schema.py". La base PostgreSQL n'a pas cette colonne, seuls les parquets l'ont.
+- Les boissons alcoolisées sont exclues dans "convert_parquet.py" avec un filtre sur "ALCOHOL_GROUP". La condition utilise "IS DISTINCT FROM", pour qu'un produit sans rayon ne soit pas écarté par erreur. Un NULL comparé avec "<>" donne NULL et la ligne disparaîtrait.
+- Conséquence non prévue : l'étape parquet compare le Parquet à la base, et les deux n'avaient plus le même nombre de lignes. La vue "produits" de PostgreSQL dans "src/storage/run_queries.py" exclut donc aussi l'alcool. La base garde ces produits, seule la comparaison les ignore.
+- "data/raw/sample_raw.parquet" régénéré avec "python -m scripts.make_sample_raw", sinon la source aplatie n'avait pas "labels_tags" et les tests échouaient.
+- Tests : "labels_tags" ajouté aux produits de test, trois nouveaux tests, un sur l'alcool dans "test_convert_parquet.py", un sur "labels_tags" gardé en liste, un sur la comparaison base et Parquet avec un produit alcoolisé dans "test_run_queries.py". 364 tests passent, hors les 4 fichiers qui demandent langchain et llama_index.
+
+### Chiffres du pipeline du 17/12
+
+- Base : 525 308 produits, dont 4 833 en alcool. Parquet : 520 475 produits, plus aucun dossier "aisle=en-alcoholic-beverages". Base et Parquet donnent les mêmes contrôles.
+- Dans le Parquet : 77 982 produits bio, 297 488 avec au moins un label, 102 105 avec "labels_tags" vide au sens NULL.
+- Export des features : 459 506 lignes, SHA-256 1913a1d8da2ed11d1a4dc525eb6ca9cc5205eefd65faded799ec3674a72cc13e. Le split et l'empreinte diffèrent de ceux du 13/11, le modèle du TP 14 et 15 est à réentraîner avant de comparer des scores.
+
+### À vérifier
+
+- Les 102 105 NULL de "labels_tags" sont à traiter comme "pas de label" dans le notebook, sinon "bio" vaudra NULL au lieu de faux.
+- Le journal du 07/12 annonçait environ 145 000 produits bio. Le chiffre de 77 982 vient du parquet de 520 475 produits, la différence est à expliquer avant de la citer à l'oral.

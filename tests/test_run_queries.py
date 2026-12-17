@@ -22,7 +22,7 @@ def raw_product(code, **changes):
     """Un produit brut valide, avec toutes les colonnes d'extract.py ; `changes` écrase des colonnes."""
     row = {
         "code": code, "product_name": "Produit " + code, "brands": "Marque", "categories_tags": ["en:snacks"],
-        "main_category": "en:snacks", "food_groups_tag_1": "en:sugary-snacks", "allergens": "",
+        "labels_tags": ["en:organic"], "main_category": "en:snacks", "food_groups_tag_1": "en:sugary-snacks", "allergens": "",
         "food_groups_tag_2": "en:biscuits-and-cakes", "allergens": "",
         "ingredients_text": "sucre", "additives_n": 1, "nova_group": 4, "nutriscore_score": 12,
         "nutriscore_grade": "d", "serving_size": "30 g", "completeness": 0.5,
@@ -208,3 +208,25 @@ def test_check_parquet_against_database_raises_on_a_difference(conn, parquet_dir
     with pytest.raises(RuntimeError, match="même nettoyé"):
         rq.check_parquet_against_database(parquet_dir, output, conf)
     assert "**différents**" in output.read_text(encoding="utf-8")
+
+@needs_db
+def test_alcohol_stays_in_the_database_but_not_in_the_comparison(clean_df, tmp_path):
+    """Un produit alcoolisé est dans la base, absent du Parquet, et la comparaison reste identique."""
+    wine = clean_df.iloc[[0]].copy()
+    wine["code"] = "7000007"
+    wine["food_groups_tag_1"] = cleaning.ALCOHOL_GROUP
+    with_alcohol = pd.concat([clean_df, wine], ignore_index=True)
+
+    source = tmp_path / "products_clean.parquet"
+    with_alcohol.to_parquet(source, index=False)
+    parquet_dir = tmp_path / "products"
+    convert_parquet.convert(source, parquet_dir)
+
+    with psycopg.connect(TEST_DATABASE_URL, autocommit=True) as connection:
+        create_db.create_schema(connection)
+        load_db.load(with_alcohol, connection)
+        in_database = connection.execute("SELECT count(*) FROM products").fetchone()[0]
+        same = rq.compare(rq.run_parquet(parquet_dir), rq.run_postgres(connection))
+
+    assert in_database == 7
+    assert all(same.values()), same

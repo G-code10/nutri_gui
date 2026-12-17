@@ -47,6 +47,8 @@ SCHEMA = pa.DataFrameSchema(
                 error="catégories vides",
             ),
         ),
+        # Liste de labels, vide pour un produit sans label : seule la présence de la colonne est exigée
+        "labels_tags": pa.Column(nullable=True),
         **NUTRIENTS,
         **STORED_FLAGS,
     },

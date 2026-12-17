@@ -58,6 +58,7 @@ POSTGRES_VIEW = f"""
     FROM products p
     JOIN nutrients n ON n.code = p.code
     LEFT JOIN brands b ON b.brand_id = p.brand_id
+    WHERE p.aisle_code IS DISTINCT FROM {sql_literal(cleaning.ALCOHOL_GROUP)}
 """
 
 SQL_PATH = config.ROOT / "sql" / "controles.sql"

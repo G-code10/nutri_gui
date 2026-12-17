@@ -28,7 +28,8 @@ def raw_product(index: int) -> dict:
     aisle = [bm.BEVERAGES_TAG, "en:sugary-snacks", None][index % 3]
     return {
         "code": f"{index:013d}", "product_name": f"Produit {index}", "brands": f"Marque {brand}",
-        "categories_tags": ["en:snacks"], "main_category": "en:snacks", "food_groups_tag_1": aisle,
+        "categories_tags": ["en:snacks"], "labels_tags": ["en:organic"], "main_category": "en:snacks",
+        "food_groups_tag_1": aisle,
         "food_groups_tag_2": ["en:sweetened-beverages", "en:biscuits-and-cakes", None][index % 3],
         "allergens": "", "ingredients_text": "sucre", "additives_n": 1, "nova_group": 4, "nutriscore_score": 5,
         "nutriscore_grade": "abcde"[index % 5] if index % 4 else "unknown", "serving_size": "30 g",

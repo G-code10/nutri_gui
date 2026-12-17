@@ -4,6 +4,7 @@ Entrée : le Parquet nettoyé (sortie de cleaning.clean(), écrite par le pipeli
 Sortie : data/parquet/products_<AAAAMMJJ>/aisle=<slug>/…, types posés dans le SELECT, compression ZSTD,
          puis data/parquet/products_<AAAAMMJJ>.schema.json à côté, puis le marqueur _SUCCESS en dernier.
 
+Les boissons alcoolisées sont exclues ici : elles restent dans PostgreSQL, mais pas dans les parquets du modèle et de la substitution.
 Rejouable : le dossier cible est supprimé avant l'écriture (aucune partition orpheline), et les lignes
 sont triées avant l'écriture (mêmes données en entrée = mêmes fichiers en sortie).
 Les chemins sont des paramètres : les valeurs par défaut ne servent qu'en ligne de commande.
@@ -53,6 +54,7 @@ COLUMN_SPECS = {
     "product_name": ("CAST(product_name AS VARCHAR)", "VARCHAR", _TEXT_REASON),
     "brands": ("CAST(brands AS VARCHAR)", "VARCHAR", _TEXT_REASON),
     "categories_tags": ("CAST(categories_tags AS VARCHAR[])", "VARCHAR[]", "liste de tags conservée telle quelle pour l'analyse"),
+    "labels_tags": ("CAST(labels_tags AS VARCHAR[])", "VARCHAR[]", "liste de labels conservée telle quelle, sert à repérer le bio"),
     "main_category": ("CAST(main_category AS VARCHAR)", "VARCHAR", "tag de catégorie"),
     "food_groups_tag_1": ("CAST(food_groups_tag_1 AS VARCHAR)", "VARCHAR", "tag d'origine du rayon, gardé à côté de son slug"),
     "food_groups_tag_2": ("CAST(food_groups_tag_2 AS VARCHAR)", "VARCHAR", " 2eme tag d'origine du rayon"),
@@ -111,6 +113,7 @@ def _build_query(source: Path, typed: list[tuple[str, str, str, str]]) -> str:
     return (
         f"SELECT\n        {select_list},\n        {AISLE_SQL} AS {PARTITION_KEY}\n"
         f"    FROM read_parquet({sql_literal(source.as_posix())})\n"
+        f"    WHERE food_groups_tag_1 IS DISTINCT FROM {sql_literal(cleaning.ALCOHOL_GROUP)}\n"
         f"    ORDER BY {PARTITION_KEY}, code"
     )
 

@@ -28,6 +28,7 @@ def raw_product(code, brands, tags, aisle, **changes):
         "fiber_100g": 3.0, "proteins_100g": 6.0, "salt_100g": 0.5, "sodium_100g": 0.2,
         "fruits_vegetables_legumes_100g": 0.0, "completeness": 0.5, "nutriscore_score": 12,
         "nutriscore_grade": "d", "nova_group": 4, "food_groups_tag_1": aisle, "categories_tags": tags,
+        "labels_tags": ["en:organic"],
     }
     return {**row, **changes}
 
